@@ -17,6 +17,7 @@ Tests try many inputs. A proof covers every input that meets its assumptions.
 |---|---|
 | Works | A checker that agents can't talk their way around by leaving gaps, adding assumptions or changing the claim |
 | Works | A loop that gives a claim to a fresh agent, sends back Lean's exact errors, and counts tries |
+| Works | A quick search for an input that breaks an idea, before anyone tries to prove it. Two false claims that agents had disproved in Lean took it about a second each |
 | Works so far | Five fresh agents have each settled one claim, all on their first try: three proved, two proved false. They weren't told that some claims are false. These were short questions, so this doesn't show how the loop does on hard ones |
 | Not yet | An agent in one of the sister projects asks a question during its work and changes course because of the answer. This is the next goal |
 | Not yet | Proofs about a real compiler pass or a kernel's code. So far everything is about the math behind them |
@@ -35,6 +36,14 @@ python loop/loop.py report my-first-run
 ```
 
 You start the agent yourself, for example as a Claude Code subagent. The prompt tells it to stay in its folder. That is a rule, not a wall: the loop reads the agent's log afterwards and lists everything it touched elsewhere.
+
+To look for a counterexample first, write what is calculated before and after as two small Python functions, like [this one](tests/questions/skip_masked_unchecked.py):
+
+```
+python tools/search.py tests/questions/skip_masked_unchecked.py
+```
+
+It tries thousands of small inputs with zeros, infinity, NaN and very large numbers. If it finds nothing, that isn't a proof. It needs NumPy.
 
 To check one answer without the loop:
 
@@ -102,6 +111,7 @@ You need [elan](https://github.com/leanprover/elan), which installs the right Le
 lake exe cache get         # download Mathlib, already built
 python tools/check.py      # build, and check every result: a few minutes
 python tests/test_check.py # the checker says yes to a real proof and no to every trick
+python tests/test_search.py # the search agrees with Lean on four settled claims
 ```
 
 If Lean isn't on your PATH, put `PATH=folder/with/lake` in a file called `local.env`.
@@ -111,6 +121,6 @@ If Lean isn't on your PATH, put `PATH=folder/with/lake` in a file called `local.
 | `claims/` | questions, each with a plain-word version |
 | `Model/` | definitions only. Agents may read these |
 | `ComputeProofs/` | finished proofs. `General` belongs to no project |
-| `loop/`, `tools/` | the loop and the checker |
+| `loop/`, `tools/` | the loop, the checker and the search |
 
 Apache-2.0. Built with AI agents.
