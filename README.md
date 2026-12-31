@@ -35,7 +35,7 @@ then skips. Is that enough for *every* input? A proving agent settled it: yes, i
 
 ## Results
 
-Nine fresh agents got one claim each. They weren't told that some were false. These are six of them. The other three, two
+Eleven fresh agents got one claim each. They weren't told that some were false. These are six of them. The other five, four
 proved and one broken, are about a kernel that agents are about to work on, so we don't publish them yet.
 
 | Claim | Answer | Tries |
