@@ -1,9 +1,9 @@
-"""Did a compiler pass follow the rules that are proved for it? For `shared_heads` and `skip_masked`.
+"""Did a compiler pass follow the rules that are proved for it? For the three passes below.
 
     python bridge/check.py AGENTIC_ATTENTION [--only PASS] [--lean "command that runs Lean"]
 
 It can also be a round's own folder with `passes/` in it, and `programs.py` and `compiler.py` (which
-`skip_masked` needs). Each pass gets an answer. The last line and the exit code are the worst of them:
+the last two need). Each pass gets an answer. The last line and the exit code are the worst of them:
 
     0  FOLLOWS THE RULES    on every program tried, so the proofs cover those results
     1  NOT COVERED          the pass didn't follow the rules. It may still be right
@@ -13,6 +13,7 @@ It covers what the pass itself does:
     shared_heads    splitting loops and swapping their numbers
     skip_masked     which blocks are skipped, and if everything a hidden number is combined with is
                     tested for infinity and NaN first
+    one_kernel      which blocks its kernel for NVIDIA GPUs skips, and if their values are tested first
 It trusts tinygrad's own simplifying in between, and says nothing about what tinygrad does afterwards.
 Needs Linux, tinygrad 0.15.0 and NumPy, and a built copy of this repo (`lake build Model`).
 """
@@ -25,7 +26,8 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 ANSWERS = {0: "FOLLOWS THE RULES", 1: "NOT COVERED BY THE PROOFS, may still be right", 2: "CAN'T TELL"}
-PASSES = {"shared_heads": ("graphs.py", "Compare.lean"), "skip_masked": ("masks.py", "CompareMasks.lean")}
+PASSES = {"shared_heads": ("graphs.py", "Compare.lean"), "skip_masked": ("masks.py", "CompareMasks.lean"),
+          "one_kernel": ("walk.py", "CompareMasks.lean")}
 
 
 def check(name, folder, lean, more):

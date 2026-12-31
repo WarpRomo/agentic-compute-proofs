@@ -1,7 +1,7 @@
 import Model.Blocks
 import Lean.Data.Json
 
-/-! Checks which blocks the pass `skip_masked` skips. Reads the masks and formulas that `bridge/masks.py`
+/-! Checks which blocks a pass skips. Reads the masks and formulas that `bridge/masks.py` or `bridge/walk.py`
 wrote, works out the formula with the proved `possible`, and compares the two at every place there is. If
 they always agree, the pass skips exactly what the rule allows. We trust the reading and writing.
 
@@ -101,6 +101,10 @@ def main (args : List String) : IO UInt32 := do
     if let .ok why := Json.parse line >>= (·.getObjVal? "unclear") then
       unclear := unclear + 1
       IO.println s!"can't tell: {why.compress}"
+      continue
+    if let .ok why := Json.parse line >>= (·.getObjVal? "wrong") then
+      bad := bad + 1
+      IO.println s!"{why.compress}"
       continue
     match judge line with
     | .ok (none, n) =>

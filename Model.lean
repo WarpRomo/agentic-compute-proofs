@@ -2,6 +2,7 @@ import Model.Blocks
 import Model.Loops
 import Model.Masked
 import Model.Numbers
+import Model.OneKernel
 import Model.Pad
 import Model.Pieces
 import Model.Reference

@@ -51,18 +51,20 @@ work on aren't published yet.
 | Loops inside each other can go in any order: same results, each exactly as often | [**Proved**](claims/loop_order/Proof.lean) | 1 |
 | If the formula of the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](claims/masked_blocks/Proof.lean) | 1 |
 | Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, infinity and NaN | [**Proved**](claims/skip_blocks/Proof.lean) | 1 |
+| A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](claims/running_skip/Proof.lean) | 1 |
 
 **Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
 
 Every agent was done on its first try, so these questions don't show where agents fail. We wrote the false claims on purpose, to see if an
 agent can say no. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
 
-Most of this is about the **math of a shortcut, not the code** of a pass or a kernel. For two real passes we also checked that
+Most of this is about the **math of a shortcut, not the code** of a pass or a kernel. For three real passes we also checked that
 the Python code follows the proved rules:
 - **`shared_heads`** did in all 2,150 kernels that it changed.
 - **`skip_masked`** did in all 57 programs we compiled with it.
+- **`one_kernel`**, which does attention on NVIDIA GPUs, did in all 25 kernels where it skips something.
 
-[What that leaves open](EXPLAINED.md#5-two-real-compiler-passes-checked) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
+[What that leaves open](EXPLAINED.md#5-three-real-compiler-passes-checked) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
 
 ## What works today
 
@@ -72,7 +74,7 @@ the Python code follows the proved rules:
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Next** | An agent asks during its own work, and acts on the answer |
-| **First step** | [Checking a real pass](bridge/check.py) against proved rules: two passes so far |
+| **First step** | [Checking a real pass](bridge/check.py) against proved rules: three passes so far |
 | **Not yet** | What tinygrad does after a pass, or the finished code of a kernel |
 
 ## Try it

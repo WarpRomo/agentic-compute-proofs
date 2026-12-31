@@ -75,7 +75,7 @@ These are worst cases. agentic-attention measured a typical error of 1.2% with 2
 
 **Assumed:** flushing is the *only* error, and the limit is exactly 2^-14. Neither is proved about the chip.
 
-## 5. Two real compiler passes, checked
+## 5. Three real compiler passes, checked
 
 ### Splitting loops: `shared_heads`
 
@@ -121,11 +121,29 @@ We also tried seven changed versions of the pass, such as wrong splits, wrong sw
 - That the test for infinity and NaN itself gives the right answer when it runs.
 - How another pass, `neighbours` or `intel_matmul`, cuts up the loops before the skipping.
 - How the lanes and threads put their parts together.
-- The NVIDIA version, which uses the same formula in a kernel of its own (`one_kernel`).
+
+### Skipping in one kernel: `one_kernel`
+
+**The pass** does all of attention in one kernel on NVIDIA GPUs. It doesn't know a row's largest score until the end, so it divides by the largest one so far. When a larger one turns up, it scales down what it has added up already. It skips hidden blocks with the same kind of formula as `skip_masked`, two steps of the loop at a time.
+
+**What could go wrong?** The kernel only tests the values for infinity and NaN, not the scores or the largest one so far. Is that enough?
+
+**[Proved](claims/running_skip/Claim.lean): yes,** with rounding, whatever the scores are. If the largest score becomes infinite or NaN, the answer is NaN with and without skipping, so skipping hides nothing. The rules this needs are in [Model/OneKernel.lean](Model/OneKernel.lean), with a proof that they don't contradict each other.
+
+**Checked on the real pass,** in 57 programs compiled with all of the compiler's NVIDIA passes, without a GPU. It skips something in 25 kernels. For each of them, [our script](bridge/walk.py) checks that:
+- the kernel is the one without skipping, plus a test in front of every two steps, and nothing else
+- the test uses the table that says where the values hold infinity or NaN
+- no lane skips a score that isn't hidden, or a value that wasn't tested. It goes through every step of every lane, 9.6 million in all
+
+Lean then compares the pass's formula with the proved one, as above. They agree at every place.
+
+**Altered copies:** we tried 17, and 15 weren't accepted. One of the other two is off by one, but blocks start at multiples of 64, so it skips the same blocks in all these programs. The other is in a line that none of them use.
+
+**What it leaves open:** how the matrix units add up, how the kernel's code is written for the chip, and whether the table is filled in correctly when it runs.
 
 ### Try it
 
-Linux, tinygrad 0.15.0, no GPU, about a minute:
+Linux, tinygrad 0.15.0, no GPU, about two minutes:
 
 ```
 lake build Model
@@ -136,7 +154,7 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 
 ## What the agents' proofs assume
 
-The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip.
+The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
 
 For the largest score the order matters. Chips may write it as `(a < b) ? b : a`, and every comparison with NaN is false. With the largest score so far as `a`, a hidden key changes nothing. As `b`, a hidden key can wipe out a NaN that was there before.
 
@@ -146,8 +164,8 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 
 ## What is not proved
 
-- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the four proofs about hidden keys and the three about loops allow rounding.
-- **The passes.** For two passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
+- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the proofs about hidden keys and about loops allow rounding.
+- **The passes.** For three passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
 - **That the definitions match the code.** Apart from part 5, they were compared by reading only. A proof about the wrong program is worth nothing, so read them too.

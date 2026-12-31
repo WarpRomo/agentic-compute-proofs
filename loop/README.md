@@ -68,6 +68,6 @@ without saying where. For a fair test, use a claim that has no answer yet.
 python tests/test_check.py     # the checker says yes to a real proof and no to every trick
 python tests/test_answers.py   # every answer in claims/ has to match the table in README.md
 python tests/test_compare.py   # the check of shared_heads accepts real graphs and refuses damaged ones
-python tests/test_masks.py     # the same for skip_masked
+python tests/test_masks.py     # the same for skip_masked and one_kernel
 python tests/test_search.py    # the search agrees with Lean on four settled claims
 ```

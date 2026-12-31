@@ -1,4 +1,4 @@
-"""bridge/CompareMasks.lean has to accept real formulas from skip_masked and refuse damaged ones."""
+"""bridge/CompareMasks.lean has to accept real formulas from skip_masked and one_kernel, and refuse damaged ones."""
 
 import json
 import sys
@@ -21,9 +21,9 @@ def compare(masks):
 def damaged(m):
     """A formula that is off by a block, one that is the other way round, and one that always skips."""
 
-    def later(x):  # a < b becomes a + 16 < b, in the first comparison. Positions go in steps of up to 16
+    def later(x):  # a < b becomes a + 64 < b, in the first comparison. Positions go in steps of up to 64
         if x[0] == "less":
-            return ["less", ["add", x[1], ["num", 16]], x[2]]
+            return ["less", ["add", x[1], ["num", 64]], x[2]]
         return [x[0], later(x[1]), *x[2:]]
 
     for needed in (later(m["needed"]), ["not", m["needed"]], ["always", False]):

@@ -15,7 +15,8 @@ import random
 import sys
 from pathlib import Path
 
-os.environ.update(DEV="NULL:OPENCL:cl_khr_fp16", SCACHE="0", CCACHE="0", PARALLEL="0")
+chip = os.environ.get("CHECK_ON", "NULL:OPENCL:cl_khr_fp16")
+os.environ.update(DEV=chip, SCACHE="0", CCACHE="0", PARALLEL="0")
 from tinygrad import Tensor, dtypes  # noqa: E402
 from tinygrad.uop.ops import AxisType, GroupOp, Ops, UOp  # noqa: E402
 
@@ -275,12 +276,16 @@ def every(module, seen):
     return seen
 
 
-def programs_with_masks(theirs, r, count):
+def any_size(r):
+    return r.choice([1, 2]), r.choice([1, 2, 3]), 16 * r.randint(2, 40) - r.choice([0, 0, 0, 1, 7]), r.choice([16, 32, 48, 64])
+
+
+def programs_with_masks(theirs, r, count, size=any_size):
     kinds = [v[0] for k, v in theirs.PRACTICE.items() if k in ("causal", "sliding-window", "normal")]
     yield from ((fn, shapes) for group in (theirs.PRACTICE, theirs.SMALL, theirs.EDGES) for fn, shapes in group.values())
     for _ in range(count):
-        size = r.choice([1, 2]), r.choice([1, 2, 3]), 16 * r.randint(2, 40) - r.choice([0, 0, 0, 1, 7]), r.choice([16, 32, 48, 64])
-        yield r.choice(kinds), [size] * 3
+        shape = size(r)
+        yield r.choice(kinds), [shape] * 3
 
 
 def main():
