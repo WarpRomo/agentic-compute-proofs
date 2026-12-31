@@ -100,7 +100,7 @@ lake build Model
 python bridge/check.py path/to/agentic-attention
 ```
 
-It answers that the pass follows the rule, that it doesn't, or that it can't tell. We tried it on the real pass and on four changed ones: two that split wrongly, one that splits in a way it doesn't know, and one that does nothing. All five answers were as expected. A pass that doesn't follow the rule may still be right, it just isn't covered by the proof.
+It answers that the pass follows the rule, that the proof doesn't cover it, or that it can't tell. We tried it on the real pass and on four changed ones: two that split wrongly, one that splits in a way it doesn't know, and one that does nothing. All five answers were as expected. A pass that doesn't follow the rule may still be right, it just isn't covered by the proof.
 
 ## What the agents' proofs assume
 
