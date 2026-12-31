@@ -35,7 +35,7 @@ then skips. Is that enough for *every* input? A proving agent settled it: yes, i
 
 ## Results
 
-Eleven fresh agents got one claim each. They weren't told that some were false. These are six of them. The other five, four
+Twelve fresh agents got one claim each. They weren't told that some were false. These are seven of them. The other five, four
 proved and one broken, are about a kernel that agents are about to work on, so we don't publish them yet.
 
 | Claim | Answer | Tries |
@@ -46,15 +46,18 @@ proved and one broken, are about a kernel that agents are about to work on, so w
 | The same, with the two sides of the comparison swapped | **Broken** | 1 |
 | Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | **Proved** | 1 |
 | A memory can be kept as its old version plus a list of changes | **Proved** | 1 |
+| Splitting loops the way the compiler pass `shared_heads` does changes no result, for any program graph, if the loops then run in the order the graph lists them | **Proved** | 1 |
 
 - **These were short questions,** so they don't show how agents do on hard ones.
 - **We wrote the false claims on purpose,** to see if an agent can say no. The quick search also finds the two shown here, in
   about a second each.
-- **We had already proved the last one,** so it was a test of the loop. Two bugs of ours got in that agent's way, and we ran
+- **We had already proved the one about memory,** so it was a test of the loop. Two bugs of ours got in that agent's way, and we ran
   the final check by hand on its unchanged file.
 
-Before that, an AI assistant proved the math behind [three speedups](EXPLAINED.md). So far, everything here is about the
-**math of a shortcut, not the code** of a pass or a kernel. [What isn't proved](EXPLAINED.md#what-is-not-proved)
+Before that, an AI assistant proved the math behind [three speedups](EXPLAINED.md). Almost everything here is about the
+**math of a shortcut, not the code** of a pass or a kernel. The first exception is the main step of `shared_heads`: its rule is
+proved, and a checker confirmed that the real Python pass followed the rule in all 2,533 graphs we tried.
+[What that leaves open](EXPLAINED.md#5-a-step-of-a-real-compiler-pass) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
 
 ## What works today
 
@@ -64,7 +67,8 @@ Before that, an AI assistant proved the math behind [three speedups](EXPLAINED.m
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Next** | An agent in agentic-attention asks during its own work, and acts on the answer |
-| **Not yet** | Proofs about a real pass or kernel |
+| **First step** | Checking what a real pass did, against a proved rule: the main step of one pass so far |
+| **Not yet** | A whole pass, or the finished code of a kernel |
 
 ## Try it
 
@@ -91,12 +95,29 @@ python tools/check.py      # build, and check every result: a few minutes
 | [Model/](Model) | What the words in a claim mean exactly. Agents get these |
 | [ComputeProofs/](ComputeProofs) | Finished proofs. Agents don't get these |
 | [loop/](loop), [tools/](tools) | The agent loop, the search and the checker |
+| [bridge/](bridge) | Checks what a Python pass did against a proved rule |
 
-## Others came first
+## What this builds on
 
-[KCert](https://github.com/UT-InfraAI/kcert) already has agents that write compiler passes and prove them, and
-[TorchLean](https://github.com/lean-dojo/TorchLean) and others had proved some of the same math.
-[Who did what](notes/READING.md)
+An AI that suggests, a checker that answers, and "proved, broken or not settled" are not our ideas. Peer-reviewed work we
+learned from:
+
+- **Check each result:** [Alive2](https://web.ist.utl.pt/nuno.lopes/pubs/alive2-pldi21.pdf) (PLDI 2021) looks for an input
+  where code changed by the LLVM compiler misbehaves. [mlir-tv](https://doi.org/10.1007/978-3-031-13188-2_19) (CAV 2022)
+  does this for machine-learning compilers.
+- **Prove a rule once:** [TensorRight](https://arxiv.org/abs/2511.17838) (POPL 2025) proves tensor rewrites for every shape,
+  and [ATL](https://adam.chlipala.net/papers/AtlPOPL22/) (POPL 2022) speeds up tensor programs in proved steps. Neither covers
+  rounding.
+- **Let an AI use the answers:** in [LPO](https://arxiv.org/abs/2508.16125) (ASPLOS 2026) a model suggests small LLVM
+  improvements. All six models tested found more when they were shown their mistakes.
+- **Rounding:** [Herbie](https://fpbench.cs.washington.edu/pldi15-paper.pdf) (PLDI 2015) rewrites formulas to lose less
+  accuracy, judged on sampled inputs.
+
+Among preprints, [Trivet](https://arxiv.org/abs/2609.19583) already has an AI prove or refute LLVM rewrites in Lean, and
+[KCert](https://arxiv.org/abs/2612.18795) has agents that write and prove GPU compiler passes.
+
+**What we want to find out:** what an agent does after each kind of answer. Does it keep the idea, make it narrower or slower,
+or give up? We haven't found work that measures this, and we have no results yet. [What we read](notes/READING.md)
 
 Sister projects: [agentic-attention](https://github.com/WarpRomo/agentic-attention), where agents improve a compiler, and
 [agentic-kernels](https://github.com/WarpRomo/agentic-kernels), where they write kernels.

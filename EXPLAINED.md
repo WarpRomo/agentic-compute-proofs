@@ -75,6 +75,31 @@ These are worst cases. agentic-attention measured a typical error of 1.2% with 2
 
 **Assumed:** flushing is the *only* error, and the limit is exactly 2^-14. Neither is proved about the chip.
 
+## 5. A step of a real compiler pass
+
+**The pass:** `shared_heads` in agentic-attention. When several query heads share a key head, tinygrad merges two loops into one, and then can't use the GPU's matrix units. The pass takes the loop apart again: a loop of 1024 steps becomes 2 pieces of 512, and step `r` becomes `piece * 512 + inside`.
+
+**Proved:** the graph after this split works out exactly the same results in the same order as before, for every graph and every choice of loops to split. The rule refuses a split that doesn't come out even. A graph is tinygrad's picture of a program. The proof lets every operation mean anything, so rounding, infinity and NaN are covered.
+
+**Does that say anything about the Python file?** Yes, one graph at a time. The pass tells us which loops it split. A [small Lean program](bridge/Compare.lean) makes the same splits with the proved rule and compares the outcome with what the Python pass made. If they are equal, the proof covers this result, however the Python code got there. If not, the change should be thrown away. This is an old idea called translation validation: check each result instead of proving the program that makes it.
+
+We ran it on 2,533 graphs that the Python pass changed, 214 from attention programs of random sizes and 2,319 random ones. All were equal. After about two seconds to start, a check takes well under a millisecond. It isn't built into the compiler yet, so we run it by hand.
+
+**Why not prove the Python pass itself?** Then every change to it would need a new proof. In [one comparison](https://arxiv.org/abs/2605.08927) (preprint) an AI agent wrote three simple optimizations both ways. Proving them took about 9 to 25 times as many tokens as checking their results, or about 4 times if work on the checker is counted. The agent also kept making the proved ones do less. So we prove the rule once, and check each use of it.
+
+**What lies between this and the finished kernel:**
+- After the split, the pass lets tinygrad simplify the graph, and tinygrad then does many more steps. None of that is proved.
+- **The order can still change later.** tinygrad ends up nesting loops by their number, and the pass gives the new loop the highest one. If a split loop belongs to a sum over several loops, the numbers are then added in another order, which can change the last digits. We saw this in code tinygrad wrote for a small made-up kernel. It could happen in 429 of the random graphs and in none of the 214 from attention, where the split loop was never part of a sum.
+- Whole numbers have no limit in Lean, so a position that's too large for the chip isn't covered.
+- The pass also swaps loops whose length is only known when the program runs. The copy leaves that out.
+
+To repeat the comparison (Linux, tinygrad 0.15.0, no GPU):
+
+```
+python bridge/graphs.py path/to/agentic-attention graphs.jsonl
+lake env lean --run bridge/Compare.lean graphs.jsonl
+```
+
 ## What the agents' proofs assume
 
 The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip.
@@ -87,8 +112,8 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 
 ## What is not proved
 
-- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the two proofs about hidden keys allow rounding.
-- **The passes.** A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
+- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the two proofs about hidden keys and the one about splitting loops allow rounding.
+- **The passes.** Only one step of one pass is proved, see part 5. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
-- **That the definitions match the code.** They were compared by reading only. A proof about the wrong program is worth nothing, so read them too.
+- **That the definitions match the code.** Apart from part 5, they were compared by reading only. A proof about the wrong program is worth nothing, so read them too.

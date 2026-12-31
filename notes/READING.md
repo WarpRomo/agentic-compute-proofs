@@ -1,37 +1,55 @@
-# Closest work
+# What we read
 
-Read on December 31, 2026, by AI agents. The main text of the eight papers in the first table was read in full. Public repos were looked at, not built. Lines marked **checked** were looked up a second time. All are preprints except TensorRight (POPL 2025).
+Read on December 31, 2026, by AI agents, from the text of each paper. "In full" means the main text, without appendices and reference lists. Public repos were looked at, not built. Lines marked **checked** were looked up a second time. A few dozen searches are a decent look, not a survey.
 
-## In one table
+## Peer-reviewed, main text read in full
 
-| Work | What is proved, about what | Numbers | Code |
+| Work | What it shows | Numbers | When it can't decide |
 |---|---|---|---|
-| [VeriTile](https://arxiv.org/abs/2612.23724) | Triton kernels, written over into Lean | real, or unspecified operations with rewrite rules | [MIT, Lean 4.29](https://github.com/VeriInfra-Lab/VeriTile) |
-| [Revolta](https://arxiv.org/abs/2612.14258) | compiled NVIDIA, AMD and Trainium kernels, one launch setting at a time, against a reference | real, within a tolerance | [MIT](https://github.com/francois141/revolta), not linked in the paper |
-| [KCert](https://arxiv.org/abs/2612.18795) | 96 compiler passes for GPUs, each once for all inputs its contract allows (Rocq) | bits, with proved or tested error limits | [AGPL-3.0](https://github.com/UT-InfraAI/kcert) |
-| [TorchLean](https://arxiv.org/abs/2602.22631) | networks and a graph format in Lean | real and 32-bit | [MIT, Lean 4.37](https://github.com/lean-dojo/TorchLean) |
-| [TensorLean](https://arxiv.org/abs/2612.05654) | compiled NVIDIA kernels against a tensor formula | real, then error limits | [Apache-2.0, Lean 4.34](https://github.com/TensorLean/TensorLean) |
-| [LePallas](https://arxiv.org/abs/2612.14168) | TPU kernels at fixed shapes, against JAX | exact fractions | not found |
-| [LARK](https://arxiv.org/abs/2611.02028) | GPU kernels against a PyTorch module, fixed shapes | real plus minus infinity | not found from the authors |
-| [TensorRight](https://arxiv.org/abs/2511.17838) | 115 single rewrite rules of XLA, for every size and rank | real, no infinity or NaN | [Apache-2.0, Haskell](https://github.com/ADAPT-uiuc/TensorRight) |
+| [Alive2](https://web.ist.utl.pt/nuno.lopes/pubs/alive2-pldi21.pdf), PLDI 2021. Lopes, Lee, Hur, Liu, Regehr | One compiled function at a time: the new code does nothing the old one couldn't. Loops only up to a limit. 47 new LLVM bugs reported | bits, with NaN and infinity | Says why: out of time, out of memory or not supported |
+| [mlir-tv](https://doi.org/10.1007/978-3-031-13188-2_19), CAV 2022. Bang, Nam, Chun, Jhoo, Lee | The same idea for machine-learning compilers. Found that x + 0 → x is wrong for x = -0 | mostly unspecified, with -0, NaN and infinity, or exact bits | Tries again with a finer model. A failure may be a false alarm |
+| [TensorRight](https://arxiv.org/abs/2511.17838), POPL 2025. Arora, Lu, Jain, Xu, Houshmand, Phothilimthana, Lesani, Narayanan, Murthy, Bodik, Sabne, Mendis | A rule once, for every size and number of dimensions. 115 of 175 XLA rules | real, no rounding | Out of time or not supported |
+| [ATL](https://adam.chlipala.net/papers/AtlPOPL22/), POPL 2022. Liu, Bernstein, Chlipala, Ragan-Kelley | A person speeds up a tensor program in steps, each proved in Coq. The last step, to C, is trusted | real, no rounding discussed | No verdicts: a step needs its conditions proved |
+| [Guided equality saturation](https://eprints.gla.ac.uk/308331/), POPL 2024. Kœhler, Goens, Bhat, Grosser, Trinder, Steuwer | People give halfway points, and a search fills the gaps. In Lean, every step is checked again | groups and rings | "Goal not found", which doesn't mean false |
+| [LPO](https://arxiv.org/abs/2508.16125), ASPLOS 2026. Z. Xu, H. Xu, Tian, Zhou, Sun | A language model suggests small LLVM improvements, Alive2 checks them, and errors go back to the model. Average found of 25 known ones rose for all six models, for example from 10.4 to 15.6 | those of Alive2 | Not described separately |
+| [LLM-VeriOpt](https://samainsworth.github.io/LLM-VeriOpt-CGO2026.pdf), CGO 2026 by the author's page. Fang, Kang, Rocha, Ainsworth, Mukhanov | A small model trained with Alive2's verdicts | those of Alive2 | Keeps the old code |
+| [Propose, Solve, Verify](https://icml.cc/virtual/2026/poster/63571), ICML 2026. Wilf, Aggarwal, Parno, Fried, Morency, Liang, Welleck. We read the arXiv version | A model invents problems and learns only from answers a checker accepts. Ignoring the checker cut one score from 66% to 32% | - | Counts as wrong |
+| [Herbie](https://fpbench.cs.washington.edu/pldi15-paper.pdf), PLDI 2015. Panchekha, Sanchez-Stern, Wilcox, Tatlock | Rewrites formulas to lose less accuracy, judged on 256 sampled inputs. Its results were typically 40% slower | floating point | No proof, so no verdict |
+| [LAProof](https://www.cs.princeton.edu/~appel/papers/LAProof.pdf), ARITH 2023. Kellison, Appel, Tekriwal, Bindel | Proved limits on rounding errors in basic matrix arithmetic, in Coq | floating point, with stated conditions | - |
 
-## Closest to what this project wants to be: agents that write optimizations and prove them
+[lean-mlir](https://arxiv.org/abs/2407.03685) (ITP 2024; Bhat, Keizer, Hughes, Goens, Grosser), read in part: prove a rewrite rule once in Lean, and it's right everywhere in a program. Rules have no side conditions, such as sizes.
 
-| Work | What it does | What we take | What is different |
-|---|---|---|---|
-| **KCert** (Aananth Venkatesh, Saurabh Agarwal, Yoga Sri Varshan Varadharajan, Aditya Akella, University of Texas at Austin) | **The closest.** Agents write GPU compiler passes and prove them in Rocq, and measured speed picks between them | Time an idea first and prove it second. Every contract comes with an example that meets it | Works on MLIR, not on tinygrad's graphs. No NPU. AGPL, so ideas only, no code |
-| **[VessaCC](https://arxiv.org/abs/2612.19713)** (Feiyang Chen, Haibo Chen, Cong Wang, Fan Long) | Agents add optimizations to a proved C compiler, in Lean | Keep "is it right" apart from "is it worth it" | C on processors, with LLVM as the example to follow |
-| **[lean-mlir](https://arxiv.org/abs/2407.03685)** (Siddharth Bhat, Alex Keizer, Chris Hughes, Andrés Goens, Tobias Grosser, ITP 2024) | Prove a rewrite rule once, and it's right everywhere in a program | That theorem | No agents. Rules have no side conditions, such as sizes |
-| **[EasyProver](https://arxiv.org/abs/2610.38174)** | Agents prove facts about given programs | "It's false, and here is why" counts as an answer | Programs are given, not improved |
-| **[AlphaProof Code](https://arxiv.org/abs/2612.26424)** | Many agents prove properties of compiled code | Try to break a claim before proving it | Same |
-| **[lean_kernel_verify](https://github.com/facebookresearch/lean_kernel_verify)** (Meta, MIT) | Checks finished NVIDIA kernels for hangs, bad reads and missing writes, for given inputs | Perhaps its proved checker for formulas over real numbers | Given inputs only, and it checks kernels, not rewrites |
-| **[TxVerify](https://blog.mlc.ai/2026/11/24/what-must-we-trust-verifying-production-gpu-kernels-with-a-core-assumption-split)** (Apache-2.0) | Proves 13 production kernels | Every theorem lists what it assumes about the chip | Finished kernels, no agents mentioned |
+## What an agent does after an answer
 
-VessaCC, EasyProver, AlphaProof Code and lean-mlir were read in the main text, the last two only in part. TxVerify and lean_kernel_verify were read in part.
+**None of these papers reports how "proved", "broken" and "not settled" each change what an agent does next.** LPO comes closest among them: it compares models with and without the checker's feedback, but only counts what they find in the end. Herbie measures what more accuracy costs in speed.
+
+[Rinard](https://arxiv.org/abs/2605.08927) (**preprint**, read in full) comes closest overall. One coding agent wrote three simple optimizations in two ways: proved once, or with a check of each result.
+- Proving took about 9 to 25 times as many tokens, or about 4 times if work on the checker is counted.
+- The agent kept making the proved versions do less, and chose slower methods because they were easier to prove. A person had to push it back each time.
+- Checking took longer than optimizing. In our first case a check takes well under a millisecond, but it covers one simple rule.
+- One person, one agent and a conventional compiler, so it may not carry over.
+
+## Preprints
+
+| Work | What it does | Read |
+|---|---|---|
+| [Trivet](https://arxiv.org/abs/2609.19583) (Liao, H. Xu, Zhou, Zhang, Sun) | A model proves or refutes LLVM rewrites in Lean, and 147 of 148 were settled. Code writes the outline of each proof, which cut the average cost by 88% on cases solved both ways. Whole numbers only, no memory or rounding | in full |
+| [KCert](https://arxiv.org/abs/2612.18795) | Agents write GPU compiler passes and prove each once, in Rocq | in full |
+| [VessaCC](https://arxiv.org/abs/2612.19713) | Agents add optimizations to a proved C compiler, in Lean | in full |
+| [VeriTile](https://arxiv.org/abs/2612.23724) | Triton kernels, written over into Lean ([MIT](https://github.com/VeriInfra-Lab/VeriTile)) | in full |
+| [Revolta](https://arxiv.org/abs/2612.14258) | Compiled NVIDIA, AMD and Trainium kernels against a reference, within a tolerance ([MIT](https://github.com/francois141/revolta)) | in full |
+| [TorchLean](https://arxiv.org/abs/2602.22631) | Networks and a graph format in Lean, with real and 32-bit numbers ([MIT](https://github.com/lean-dojo/TorchLean)) | in full |
+| [TensorLean](https://arxiv.org/abs/2612.05654) | Compiled NVIDIA kernels against a tensor formula ([Apache-2.0](https://github.com/TensorLean/TensorLean)) | in full |
+| [LePallas](https://arxiv.org/abs/2612.14168) | TPU kernels at fixed shapes, in exact fractions | in full |
+| [LARK](https://arxiv.org/abs/2611.02028) | GPU kernels against a PyTorch module, fixed shapes | in full |
+| [EasyProver](https://arxiv.org/abs/2610.38174) | Agents prove facts about given programs. "It's false, and here is why" counts as an answer | in full |
+| [AlphaProof Code](https://arxiv.org/abs/2612.26424) | Many agents prove properties of compiled code, and try to break a claim first | in part |
+| [lean_kernel_verify](https://github.com/facebookresearch/lean_kernel_verify) (Meta, code) | Checks finished NVIDIA kernels for given inputs | in part |
+| [TxVerify](https://blog.mlc.ai/2026/11/24/what-must-we-trust-verifying-production-gpu-kernels-with-a-core-assumption-split) (blog and code) | Proves 13 production kernels, and lists what each proof assumes about the chip | in part |
 
 ## Our first proofs, compared
 
-- **Softmax in pieces: already done.** TorchLean's `scaledDotProductAttention_online_eq` says it for every block size and mask (**checked** that the theorem is in the repo). It also has a rounding version. KCert, LePallas and TensorLean have their own versions, and Meta's lean_kernel_verify shows it for given sizes.
+- **Softmax in pieces: already done.** TorchLean's `scaledDotProductAttention_online_eq` says it for every block size and mask (**checked** that the theorem is in the repo). It also has a rounding version. LePallas and TensorLean have their own versions, and Meta's lean_kernel_verify shows it for given sizes.
 - **Padding: already done** over real numbers in [masked-attention-lean](https://github.com/y2x0/masked-attention-lean) (2610.17132). No license found, so nothing was copied.
 - **Old memory plus changes that depend on earlier readings:** not found.
 
@@ -46,7 +64,9 @@ VessaCC, EasyProver, AlphaProof Code and lean-mlir were read in the main text, t
 ## What we take from this
 
 1. **Rounding: use [FloatLib](https://github.com/lean-dojo/FloatLib)** (MIT, Lean 4.37, **checked**). It has 16-bit numbers and a setting that turns tiny results into 0, which is what the NPU does. TorchLean's softmax bound assumes tiny numbers are kept, so the NPU case needs new work.
-2. **State what a chip does as an assumption,** and test it on the chip, as KCert does. We found no document on how Intel's NPU treats tiny numbers.
-3. **The agent never writes the claim** (LARK, KCert, VeriTile). `tools/check.py` works that way. KCert and LARK also make sure a claim's conditions can be met at all. We should add that.
-4. **Whole passes:** TensorRight shows how to state a rewrite for all sizes, KCert how to prove a pass once. Neither fits tinygrad's graph, so we need a small model of it.
-5. Borrow ideas, not code, from KCert because of its license.
+2. **State what a chip does as an assumption,** and test it on the chip. We found no document on how Intel's NPU treats tiny numbers.
+3. **The agent never writes the claim** (LARK, VeriTile). `tools/check.py` works that way. LARK also makes sure a claim's conditions can be met at all. We should add that.
+4. **Passes:** prove a rule once, then check each use of it. Rinard's comparison and mlir-tv point the same way, and [part 5](../EXPLAINED.md#5-a-step-of-a-real-compiler-pass) is our first try.
+5. **"Not settled" needs a reason,** as in Alive2: out of time, not supported, or no proof found. It must never be counted as "broken".
+6. **Count "safe because nothing changed" apart from real improvements.** In LLM-VeriOpt, most of an untrained model's correct answers were plain copies.
+7. **Try proof outlines.** In Trivet, code writes the outline and the model fills the gaps.
