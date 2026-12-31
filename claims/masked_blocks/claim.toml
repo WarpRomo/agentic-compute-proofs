@@ -1,0 +1,8 @@
+says = "If a formula worked out ahead of time says that a mask hides a whole block, then it hides every number in the block, for every mask."
+numbers = "positions are whole numbers without a limit"
+assumes = [
+    "Every loop is at one of its steps, and unknown numbers are within the limits given for them.",
+    "Working out positions doesn't overflow.",
+]
+not_covered = "tinygrad's own simplifying of the formula, and that skipping the block leaves the answer as it is, which is another claim."
+from = "agentic-attention, passes/one_kernel.py (possible and edge), also used by passes/skip_masked.py"

@@ -75,9 +75,11 @@ These are worst cases. agentic-attention measured a typical error of 1.2% with 2
 
 **Assumed:** flushing is the *only* error, and the limit is exactly 2^-14. Neither is proved about the chip.
 
-## 5. A real compiler pass, checked
+## 5. Two real compiler passes, checked
 
-**The pass:** `shared_heads` in agentic-attention does two things.
+### Splitting loops: `shared_heads`
+
+**The pass** in agentic-attention does two things.
 1. **Split a loop.** When several query heads share a key head, tinygrad merges two loops into one, and then can't use the GPU's matrix units. The pass takes the loop apart again: a loop of 1024 steps becomes 2 pieces of 512, and step `r` becomes `piece * 512 + inside`.
 2. **Swap the numbers of loops.** tinygrad puts loops inside each other by their number. Some chips can't start a kernel if a loop of unknown length ends up in the wrong place, so the pass gives such loops the lowest numbers. A length is unknown if it depends on how many tokens a language model has read so far.
 
@@ -99,14 +101,38 @@ These are worst cases. agentic-attention measured a typical error of 1.2% with 2
 - Whole numbers have no limit in Lean, so a position that's too large for the chip isn't covered.
 - Whether a chip really starts the kernel after the swap. Only running it shows that.
 
-To check a version of the pass yourself (Linux, tinygrad 0.15.0, no GPU, about 25 seconds):
+We also tried seven changed versions of the pass, such as wrong splits, wrong swaps, an extra change in between, and a pass that does nothing. None was accepted.
+
+### Skipping hidden blocks: `skip_masked`
+
+**The pass:** with a causal mask, half of all scores are thrown away. A GPU works on blocks of numbers, so the pass works out from the mask's formula if a whole block is hidden, and then skips it. For example, a block of tokens 32 to 47 reading keys 64 to 79 is hidden, because its smallest key, 64, comes after its last token, 47.
+
+**What could go wrong?** The formula could be off by one somewhere. And 0 times infinity is NaN, so a hidden number can still matter. The program therefore looks for infinity and NaN first, and skips nothing if there is any.
+
+**Proved, for every mask made of comparisons, and, or, not and if:**
+- [If the formula says a block is hidden](claims/masked_blocks/Claim.lean), every number in it is.
+- [Skipping those blocks](claims/skip_blocks/Claim.lean) gives exactly the same sum and the same largest score, with rounding, infinity and NaN, if nothing that a hidden number is combined with is infinite or NaN.
+
+**Checked on the real pass:** we compiled 57 attention programs with all of the compiler's Intel passes, without a GPU. For each kernel, [our script](bridge/masks.py) makes the pass's change once more and compares, checks that the mask is the program's own, and that everything a hidden number is combined with is tested for infinity and NaN. Then [Lean](bridge/CompareMasks.lean) works out the proved formula and compares it with the pass's. All 64 formulas agree at each of 2.7 million places, which is every place these kernels have.
+
+**Does the check notice mistakes?** We tried 14 altered copies of the pass, for example with a wrong edge, "and" and "or" mixed up, no test for infinity, or the mask turned around. 12 weren't accepted. The other two were, for good reasons: one mistake made the pass skip less, which is safe, and the other is in a line that none of our programs use. So the check covers these programs, not every program. The first version of our check missed one of the 12, and we fixed it.
+
+**What it leaves open,** besides the list above:
+- That the test for infinity and NaN itself gives the right answer when it runs.
+- How another pass, `neighbours` or `intel_matmul`, cuts up the loops before the skipping.
+- How the lanes and threads put their parts together.
+- The NVIDIA version, which uses the same formula in a kernel of its own (`one_kernel`).
+
+### Try it
+
+Linux, tinygrad 0.15.0, no GPU, about a minute:
 
 ```
 lake build Model
 python bridge/check.py path/to/agentic-attention
 ```
 
-It answers that the pass follows the rules, that the proofs don't cover it, or that it can't tell. We tried it on the real pass and on seven changed ones, such as wrong splits, wrong swaps, an extra change in between, and a pass that does nothing. None of the seven was accepted. A pass that isn't covered may still be right.
+It answers that the passes follow the rules, that the proofs don't cover them, or that it can't tell. A pass that isn't covered may still be right.
 
 ## What the agents' proofs assume
 
@@ -120,8 +146,8 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 
 ## What is not proved
 
-- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the two proofs about hidden keys and the three about loops allow rounding.
-- **The passes.** For one pass, what it did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
+- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the four proofs about hidden keys and the three about loops allow rounding.
+- **The passes.** For two passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
 - **That the definitions match the code.** Apart from part 5, they were compared by reading only. A proof about the wrong program is worth nothing, so read them too.

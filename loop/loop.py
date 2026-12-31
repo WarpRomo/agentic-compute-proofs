@@ -56,7 +56,7 @@ def rounds(run):
     return sorted((p for p in run.glob("round*") if p.is_dir()), key=lambda p: int(p.name[5:]))
 
 
-def notes(run, given):
+def notes(run, given, outline=None):
     """What this agent hears: earlier rounds on this claim, and lessons from other claims."""
     lines = []
     for folder in rounds(run):
@@ -69,6 +69,8 @@ def notes(run, given):
             lines += ["Lean's last answer to it:", "```", state["tries"][-1]["problem"] or "", "```"]
     if given:
         lines += ["## Lessons from other claims", Path(given).read_text(encoding="utf-8").strip()]
+    if outline:
+        lines += ["## An outline of the proof", Path(outline).read_text(encoding="utf-8").strip()]
     return "\n".join(lines)
 
 
@@ -88,7 +90,7 @@ def start(args):
     run.mkdir(parents=True, exist_ok=True)
     settings = run / "run.json"
     if not settings.exists():
-        write(settings, {"claim": args.claim, "tries": args.tries, "lessons": args.lessons})
+        write(settings, {"claim": args.claim, "tries": args.tries, "lessons": args.lessons, "outline": args.outline})
     settings = read(settings)
     if settings["claim"] != args.claim:
         raise SystemExit(f"{args.name} is about {settings['claim']}. Choose another name.")
@@ -98,7 +100,7 @@ def start(args):
             raise SystemExit(f"{folder} isn't closed yet.")
         if state["verdict"] != "not settled":
             raise SystemExit(f"Settled: {state['verdict']}. See {folder / 'Proof.lean'}")
-    known = notes(run, settings["lessons"])
+    known = notes(run, settings["lessons"], settings.get("outline"))
     compiled = compile_claim(claim / "Claim.lean")
     folder = run / f"round{len(rounds(run)) + 1}"
     (folder / "Model").mkdir(parents=True)
@@ -115,7 +117,7 @@ def start(args):
         numbers=about.get("numbers", "see the claim"),
         folder=folder.as_posix(),
         inside=folder.as_posix(),
-        notes="what earlier agents learned." if known else "empty, you are the first.",
+        notes=("what is known so far." if settings.get("outline") else "what earlier agents learned.") if known else "empty, you are the first.",
         command=f"python {(HOME / 'loop/loop.py').as_posix()}",
         tries=settings["tries"],
         mathlib=MATHLIB.as_posix(),
@@ -264,6 +266,7 @@ def main():
     add.add_argument("--name", required=True)
     add.add_argument("--tries", type=int, default=10)
     add.add_argument("--lessons", help="a file with lessons from other claims")
+    add.add_argument("--outline", help="a file with an outline of the proof, see loop/outline.py")
     add.set_defaults(do=start)
     for name, do in (("look", look), ("try", attempt), ("finish", finish), ("close", close)):
         add = commands.add_parser(name)

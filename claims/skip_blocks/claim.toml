@@ -1,0 +1,10 @@
+says = "Skipping every block that the mask's formula rules out, as the pass skip_masked does, changes neither a row's sum nor its maximum, whatever the scores are."
+numbers = "any, with rounding, infinity and NaN. Positions are whole numbers without a limit"
+assumes = [
+    "The flag `odd` is true whenever a hidden key is combined with an infinity or NaN. The program works it out before it skips anything.",
+    "Before the exp, a score is only converted, multiplied with something positive, or added to. After it, the weight is only converted or multiplied.",
+    "One thread adds its keys one after the other, and the maximum keeps its running value on the left.",
+    "Working out positions doesn't overflow.",
+]
+not_covered = "How threads or lanes put their partial results together, tinygrad's simplifying of the formula, and the Python code itself."
+from = "agentic-attention, passes/skip_masked.py"

@@ -35,9 +35,8 @@ then skips. Is that enough for *every* input? A proving agent settled it: yes, i
 
 ## Results
 
-Fifteen fresh agents got one claim each. They weren't told that some were false. Nine are shown. One proved a weaker version
-of a claim below. The other five, four proved and one broken, are about a kernel that agents are about to work on, so we
-don't publish them yet.
+Every claim went to a fresh agent. They weren't told that some were false. Some claims about a kernel that agents are about to
+work on aren't published yet.
 
 | Claim | Answer | Tries |
 |---|---|---|
@@ -50,15 +49,20 @@ don't publish them yet.
 | Splitting a loop in two, as the compiler pass `shared_heads` does, changes no result, if the loops run in the order the program lists them | [**Proved**](claims/shared_heads/Proof.lean) | 1 |
 | Swapping the numbers of loops, as that pass also does, changes no result | [**Proved**](claims/shared_heads_swap/Proof.lean) | 1 |
 | Loops inside each other can go in any order: same results, each exactly as often | [**Proved**](claims/loop_order/Proof.lean) | 1 |
+| If the formula of the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](claims/masked_blocks/Proof.lean) | 1 |
+| Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, infinity and NaN | [**Proved**](claims/skip_blocks/Proof.lean) | 1 |
 
 **Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
 
-These were short questions, so they don't show how agents do on hard ones. We wrote the false claims on purpose, to see if an
+Every agent was done on its first try, so these questions don't show where agents fail. We wrote the false claims on purpose, to see if an
 agent can say no. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
 
-Almost all of this is about the **math of a shortcut, not the code** of a pass or a kernel. The first exception is
-`shared_heads`: the rules for what it does are proved, and the real Python pass followed them in all 2,150 kernels we checked.
-[What that leaves open](EXPLAINED.md#5-a-real-compiler-pass-checked) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
+Most of this is about the **math of a shortcut, not the code** of a pass or a kernel. For two real passes we also checked that
+the Python code follows the proved rules:
+- **`shared_heads`** did in all 2,150 kernels that it changed.
+- **`skip_masked`** did in all 57 programs we compiled with it.
+
+[What that leaves open](EXPLAINED.md#5-two-real-compiler-passes-checked) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
 
 ## What works today
 
@@ -68,7 +72,7 @@ Almost all of this is about the **math of a shortcut, not the code** of a pass o
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Next** | An agent asks during its own work, and acts on the answer |
-| **First step** | [Checking a real pass](bridge/check.py) against proved rules: one pass so far |
+| **First step** | [Checking a real pass](bridge/check.py) against proved rules: two passes so far |
 | **Not yet** | What tinygrad does after a pass, or the finished code of a kernel |
 
 ## Try it
@@ -85,7 +89,7 @@ memory:
 
 ```
 lake exe cache get         # download Mathlib, Lean's library of mathematics
-python tools/check.py      # check every answer above and our other proofs: about 7 minutes
+python tools/check.py      # check every answer above and our other proofs: about 8 minutes
 python tools/check.py claims/loop_order/Claim.lean claims/loop_order/Proof.lean    # or just one
 ```
 
