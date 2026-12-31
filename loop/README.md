@@ -1,0 +1,69 @@
+# Asking a question
+
+## 1. Look for an input that breaks the idea
+
+Write what is calculated before and after as two small Python functions, like
+[this one](../tests/questions/skip_masked_unchecked.py). `tools/search.py` starts with a description of everything a question
+can say, such as the chip's number type.
+
+```
+python tools/search.py tests/questions/skip_masked_unchecked.py
+```
+
+It tries thousands of inputs with zeros, infinity, NaN and very large numbers. The right answer is the old version in 64 bits.
+
+| Answer | Meaning |
+|---|---|
+| **Broken** | The new version is wrong on an input where the old one isn't |
+| **Wrong before too** | Wherever it found the new version wrong, the old one was about as wrong |
+| **Nothing found** | No proof. It's a question for Lean |
+
+It is a simple picture of a chip: every result of a NumPy operation is rounded, but a real chip may keep more digits inside a
+sum.
+
+## 2. Give the claim to a proving agent
+
+Someone you trust writes the claim, in plain words and in Lean. Agents never write claims. [claims/](../claims) has examples.
+
+```
+python loop/loop.py start any_reference --name my-first-run    # prints a prompt for a new agent
+python loop/loop.py report my-first-run
+```
+
+You start the agent yourself, for example as a Claude Code subagent. It gets the claim and the definitions, but no finished
+proofs, and may prove the claim or prove that it's false. It can try things in Lean as often as it likes, and has 10 real
+tries. After each one it gets Lean's errors.
+
+After it has stopped, `python loop/loop.py close FOLDER --transcript LOG` reads its log and lists everything it touched
+outside its folder. Staying there is a rule in its prompt, not a wall.
+
+`any_reference` has no answer yet: is Flash Attention with a guessed maximum the same for every guess?
+
+## 3. Read the answer
+
+It says what was assumed, what isn't covered and what kind of numbers it is about. Read the claim too: a correct proof of the
+wrong claim is worth nothing.
+
+To check one answer without the loop:
+
+```
+python tools/check.py example/Claim.lean example/Proof.lean
+```
+
+The checker refuses gaps (`sorry`), new axioms, a changed claim, `native_decide`, and commands that run code. Lean's separate
+checker has to agree too. It isn't a sandbox, so run agents' files where they can do no harm.
+
+If Lean isn't on your PATH, put `PATH=folder/with/lake` in a file called `local.env`.
+
+## What isn't public
+
+- **The agents' proofs,** because we may give the same claims to other agents.
+- **Some claims and one finished proof** about a kernel that agents are about to work on, so that nobody's agent can look up
+  the answer.
+
+## Tests
+
+```
+python tests/test_check.py     # the checker says yes to a real proof and no to every trick
+python tests/test_search.py    # the search agrees with Lean on four settled claims
+```

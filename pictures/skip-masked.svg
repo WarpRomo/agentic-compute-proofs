@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="490" viewBox="0 0 520 490" font-family="system-ui, sans-serif">
+<rect width="520" height="490" rx="12" fill="#f6f8fa"/>
+<rect x="12" y="12" width="496" height="226" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="30" y="42" fill="#191919" font-size="17" font-weight="600" text-anchor="start">Usually, skipping is fine</text>
+<text x="225" y="70" fill="#5f6368" font-size="14" font-weight="400" text-anchor="end">weight</text>
+<text x="325" y="70" fill="#5f6368" font-size="14" font-weight="400" text-anchor="end">value</text>
+<text x="470" y="70" fill="#5f6368" font-size="14" font-weight="400" text-anchor="end">weight × value</text>
+<text x="30" y="96" fill="#191919" font-size="16" font-weight="400" text-anchor="start">key 1</text>
+<text x="225" y="96" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0.75</text>
+<text x="325" y="96" fill="#191919" font-size="16" font-weight="400" text-anchor="end">4</text>
+<text x="470" y="96" fill="#191919" font-size="16" font-weight="400" text-anchor="end">3</text>
+<text x="30" y="123" fill="#191919" font-size="16" font-weight="400" text-anchor="start">key 2</text>
+<text x="225" y="123" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0.25</text>
+<text x="325" y="123" fill="#191919" font-size="16" font-weight="400" text-anchor="end">8</text>
+<text x="470" y="123" fill="#191919" font-size="16" font-weight="400" text-anchor="end">2</text>
+<rect x="22" y="131" width="476" height="27" rx="5" fill="#eef1f4"/>
+<text x="30" y="150" fill="#5f6368" font-size="16" font-weight="400" text-anchor="start">hidden key</text>
+<text x="225" y="150" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0</text>
+<text x="325" y="150" fill="#191919" font-size="16" font-weight="400" text-anchor="end">6</text>
+<text x="470" y="150" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0</text>
+<text x="30" y="190" fill="#191919" font-size="16" font-weight="400" text-anchor="start">Add up all keys</text>
+<text x="30" y="216" fill="#191919" font-size="16" font-weight="400" text-anchor="start">Skip the hidden key</text>
+<text x="290" y="190" fill="#191919" font-size="16" font-weight="600" text-anchor="end">5</text>
+<text x="290" y="216" fill="#191919" font-size="16" font-weight="600" text-anchor="end">5</text>
+<text x="470" y="203" fill="#1a7f37" font-size="17" font-weight="600" text-anchor="end">same answer</text>
+<rect x="12" y="252" width="496" height="226" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="30" y="282" fill="#191919" font-size="17" font-weight="600" text-anchor="start">But one infinite value breaks it</text>
+<text x="225" y="310" fill="#5f6368" font-size="14" font-weight="400" text-anchor="end">weight</text>
+<text x="325" y="310" fill="#5f6368" font-size="14" font-weight="400" text-anchor="end">value</text>
+<text x="470" y="310" fill="#5f6368" font-size="14" font-weight="400" text-anchor="end">weight × value</text>
+<text x="30" y="336" fill="#191919" font-size="16" font-weight="400" text-anchor="start">key 1</text>
+<text x="225" y="336" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0.75</text>
+<text x="325" y="336" fill="#191919" font-size="16" font-weight="400" text-anchor="end">4</text>
+<text x="470" y="336" fill="#191919" font-size="16" font-weight="400" text-anchor="end">3</text>
+<text x="30" y="363" fill="#191919" font-size="16" font-weight="400" text-anchor="start">key 2</text>
+<text x="225" y="363" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0.25</text>
+<text x="325" y="363" fill="#191919" font-size="16" font-weight="400" text-anchor="end">8</text>
+<text x="470" y="363" fill="#191919" font-size="16" font-weight="400" text-anchor="end">2</text>
+<rect x="22" y="371" width="476" height="27" rx="5" fill="#eef1f4"/>
+<text x="30" y="390" fill="#5f6368" font-size="16" font-weight="400" text-anchor="start">hidden key</text>
+<text x="225" y="390" fill="#191919" font-size="16" font-weight="400" text-anchor="end">0</text>
+<text x="325" y="390" fill="#c62828" font-size="16" font-weight="600" text-anchor="end">∞</text>
+<text x="470" y="390" fill="#c62828" font-size="16" font-weight="600" text-anchor="end">NaN</text>
+<text x="30" y="430" fill="#191919" font-size="16" font-weight="400" text-anchor="start">Add up all keys</text>
+<text x="30" y="456" fill="#191919" font-size="16" font-weight="400" text-anchor="start">Skip the hidden key</text>
+<text x="290" y="430" fill="#c62828" font-size="16" font-weight="600" text-anchor="end">NaN</text>
+<text x="290" y="456" fill="#191919" font-size="16" font-weight="600" text-anchor="end">5</text>
+<text x="470" y="443" fill="#c62828" font-size="17" font-weight="600" text-anchor="end">different answer</text>
+</svg>

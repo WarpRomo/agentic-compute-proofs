@@ -74,3 +74,19 @@ In softmax attention zeros aren't harmless, because e^0 = 1: an extra key with s
 These are worst cases. agentic-attention measured a typical error of 1.2% with 2,048 keys. (That number is measured differently, relative to the answer, so don't compare it directly.) `flush_error_is_near` gives weights that really lose half of the limit, so the limit is at most about twice too careful.
 
 **Assumed:** flushing is the *only* error, and the limit is exactly 2^-14. Neither is proved about the chip.
+
+## What the agents' proofs assume
+
+The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip.
+
+For the largest score the order matters. Chips may write it as `(a < b) ? b : a`, and every comparison with NaN is false. With the largest score so far as `a`, a hidden key changes nothing. As `b`, a hidden key can wipe out a NaN that was there before.
+
+Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it doesn't cover.
+
+## What is not proved
+
+- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the two proofs about hidden keys allow rounding.
+- **The passes.** A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
+- **The kernels.** They could contain a bug that the math doesn't have.
+- **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
+- **That the definitions match the code.** They were compared by reading only. A proof about the wrong program is worth nothing, so read them too.
