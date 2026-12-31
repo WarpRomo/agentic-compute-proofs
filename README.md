@@ -1,7 +1,7 @@
 # agentic-compute-proofs
 
-Infrastructure that lets AI agents check and prove their optimizations while they develop compilers, kernels and other
-computing software. An agent asks "is this shortcut always right?" and gets back **proved**, **broken** or **not settled**.
+An agentic system that checks and proves optimizations for compilers, kernels and other computing software. An agent asks
+"is this shortcut always right?" and gets back **proved**, **broken** or **not settled**.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420}}}%%
