@@ -1,14 +1,16 @@
-"""Did a compiler pass follow the rule that is proved for it? So far only for `shared_heads`.
+"""Did a compiler pass follow the rules that are proved for it? So far only for `shared_heads`.
 
     python bridge/check.py AGENTIC_ATTENTION [--lean "command that runs Lean"]
 
-FOLDER can also be a round's own folder with `passes/` in it. The answer is the last line, and the exit code:
+It can also be a round's own folder with `passes/` in it, and `programs.py` and `compiler.py` if possible.
+The answer is the last line, and the exit code:
 
-    0  FOLLOWS THE RULE     on every program tried, so the proof covers those results
-    1  NOT COVERED          the pass didn't follow the rule. It may still be right
+    0  FOLLOWS THE RULES    on every program tried, so the proofs cover those results
+    1  NOT COVERED          the pass didn't follow the rules. It may still be right
     2  CAN'T TELL           the pass split nothing, or did something this check doesn't know
 
-It covers the splitting of loops only, not what the pass or tinygrad does after that. Needs Linux, tinygrad
+It covers what the pass itself does: splitting loops and swapping their numbers. It trusts tinygrad's own
+simplifying in between, and says nothing about what tinygrad does afterwards. Needs Linux, tinygrad
 0.15.0 and NumPy, and a built copy of this repo (`lake build Model`).
 """
 
@@ -19,7 +21,7 @@ import sys
 from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
-ANSWERS = {0: "FOLLOWS THE RULE", 1: "NOT COVERED BY THE PROOF, may still be right", 2: "CAN'T TELL"}
+ANSWERS = {0: "FOLLOWS THE RULES", 1: "NOT COVERED BY THE PROOFS, may still be right", 2: "CAN'T TELL"}
 
 
 def main():

@@ -1,0 +1,8 @@
+says = "Giving loops each other's numbers, as the second step of the pass shared_heads does, changes no result, for every graph."
+numbers = "any, with rounding, infinity and NaN. Only positions are whole numbers without a limit"
+assumes = [
+    "Loops run in the order in which the graph lists them. The swap is made to change that order later, see the claim loop_order.",
+    "A length may depend on unknown numbers, but not on another loop.",
+]
+not_covered = "Whether the swap is needed or helps, what tinygrad does later, and the Python code itself, whose results are checked one at a time."
+from = "agentic-attention, passes/shared_heads.py"

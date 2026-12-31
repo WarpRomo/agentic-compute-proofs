@@ -35,8 +35,9 @@ then skips. Is that enough for *every* input? A proving agent settled it: yes, i
 
 ## Results
 
-Twelve fresh agents got one claim each. They weren't told that some were false. Seven are shown. The other five, four proved
-and one broken, are about a kernel that agents are about to work on, so we don't publish them yet.
+Fifteen fresh agents got one claim each. They weren't told that some were false. Nine are shown. One proved a weaker version
+of a claim below. The other five, four proved and one broken, are about a kernel that agents are about to work on, so we
+don't publish them yet.
 
 | Claim | Answer | Tries |
 |---|---|---|
@@ -46,14 +47,16 @@ and one broken, are about a kernel that agents are about to work on, so we don't
 | The same, with the two sides of the comparison swapped | **Broken** | 1 |
 | Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | **Proved** | 1 |
 | A memory can be kept as its old version plus a list of changes | **Proved** | 1 |
-| Splitting loops as the compiler pass `shared_heads` does changes no result, if the loops run in the order the program lists them | **Proved** | 1 |
+| Splitting a loop in two, as the compiler pass `shared_heads` does, changes no result, if the loops run in the order the program lists them | **Proved** | 1 |
+| Swapping the numbers of loops, as that pass also does, changes no result | **Proved** | 1 |
+| Loops inside each other can go in any order: same results, each exactly as often | **Proved** | 1 |
 
 These were short questions, so they don't show how agents do on hard ones. We wrote the false claims on purpose, to see if an
 agent can say no. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
 
-Almost all of this is about the **math of a shortcut, not the code** of a pass or a kernel. The first exception is the main
-step of `shared_heads`: its rule is proved, and the real Python pass followed it in all 2,533 graphs we checked.
-[What that leaves open](EXPLAINED.md#5-a-step-of-a-real-compiler-pass) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
+Almost all of this is about the **math of a shortcut, not the code** of a pass or a kernel. The first exception is
+`shared_heads`: the rules for what it does are proved, and the real Python pass followed them in all 2,150 kernels we checked.
+[What that leaves open](EXPLAINED.md#5-a-real-compiler-pass-checked) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
 
 ## What works today
 
@@ -63,8 +66,8 @@ step of `shared_heads`: its rule is proved, and the real Python pass followed it
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Next** | An agent asks during its own work, and acts on the answer |
-| **First step** | [Checking a real pass](bridge/check.py) against a proved rule: the main step of one pass so far |
-| **Not yet** | A whole pass, or the finished code of a kernel |
+| **First step** | [Checking a real pass](bridge/check.py) against proved rules: one pass so far |
+| **Not yet** | What tinygrad does after a pass, or the finished code of a kernel |
 
 ## Try it
 
@@ -91,7 +94,7 @@ python tools/check.py      # build, and check every result: a few minutes
 | [Model/](Model) | What the words in a claim mean exactly. Agents get these |
 | [ComputeProofs/](ComputeProofs) | Finished proofs. Agents don't get these |
 | [loop/](loop), [tools/](tools) | The agent loop, the search and the checker |
-| [bridge/](bridge) | Checks what a Python pass did against a proved rule |
+| [bridge/](bridge) | Checks what a Python pass did against proved rules |
 
 ## What this builds on
 

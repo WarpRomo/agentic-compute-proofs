@@ -1,9 +1,9 @@
-says = "Splitting loops the way the pass shared_heads does gives exactly the same results in the same order, for every graph."
+says = "Splitting loops the way the pass shared_heads does gives exactly the same results in the same order, for every graph, also if lengths are only known when the program runs."
 numbers = "any, with rounding, infinity and NaN. Only positions are whole numbers without a limit"
 assumes = [
     "Adding and multiplying positions is exact, so they don't overflow.",
     "Loops run in the order in which the graph lists them. tinygrad may put them in another order later, and then a sum over several loops can be rounded differently.",
-    "Loops have a fixed length.",
+    "A length may depend on unknown numbers, but not on another loop.",
 ]
-not_covered = "tinygrad's own simplifying after the split and everything it does later, the reordering of loops of variable length, tables that a kernel writes and reads in the same loop, and the Python code itself, which is compared on real graphs."
+not_covered = "tinygrad's own simplifying after the split and everything it does later, tables that a kernel writes and reads in the same loop, and the Python code itself, whose results are checked one at a time."
 from = "agentic-attention, passes/shared_heads.py"

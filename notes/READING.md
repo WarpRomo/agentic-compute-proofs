@@ -26,7 +26,7 @@ Read on December 31, 2026, by AI agents, from the text of each paper. "In full" 
 [Rinard](https://arxiv.org/abs/2605.08927) (**preprint**, read in full) comes closest overall. One coding agent wrote three simple optimizations in two ways: proved once, or with a check of each result.
 - Proving took about 9 to 25 times as many tokens, or about 4 times if work on the checker is counted.
 - The agent kept making the proved versions do less, and chose slower methods because they were easier to prove. A person had to push it back each time.
-- Checking took longer than optimizing. In our first case a check takes well under a millisecond, but it covers one simple rule.
+- Checking took longer than optimizing. In our first case a check takes well under a millisecond, but it covers a few simple rules.
 - One person, one agent and a conventional compiler, so it may not carry over.
 
 ## Preprints
@@ -66,7 +66,7 @@ Read on December 31, 2026, by AI agents, from the text of each paper. "In full" 
 1. **Rounding: use [FloatLib](https://github.com/lean-dojo/FloatLib)** (MIT, Lean 4.37, **checked**). It has 16-bit numbers and a setting that turns tiny results into 0, which is what the NPU does. TorchLean's softmax bound assumes tiny numbers are kept, so the NPU case needs new work.
 2. **State what a chip does as an assumption,** and test it on the chip. We found no document on how Intel's NPU treats tiny numbers.
 3. **The agent never writes the claim** (LARK, VeriTile). `tools/check.py` works that way. LARK also makes sure a claim's conditions can be met at all. We should add that.
-4. **Passes:** prove a rule once, then check each use of it. Rinard's comparison and mlir-tv point the same way, and [part 5](../EXPLAINED.md#5-a-step-of-a-real-compiler-pass) is our first try.
+4. **Passes:** prove a rule once, then check each use of it. Rinard's comparison and mlir-tv point the same way, and [part 5](../EXPLAINED.md#5-a-real-compiler-pass-checked) is our first try.
 5. **"Not settled" needs a reason,** as in Alive2: out of time, not supported, or no proof found. It must never be counted as "broken".
 6. **Count "safe because nothing changed" apart from real improvements.** In LLM-VeriOpt, most of an untrained model's correct answers were plain copies.
 7. **Try proof outlines.** In Trivet, code writes the outline and the model fills the gaps.

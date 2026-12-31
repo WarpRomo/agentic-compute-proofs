@@ -1,0 +1,8 @@
+says = "Loops inside each other give the same results in any order of the loops, each exactly as often, but maybe one after the other in another order."
+numbers = "any, with rounding, infinity and NaN. Only positions are whole numbers without a limit"
+assumes = [
+    "A length may depend on unknown numbers, but not on another loop.",
+    "What one step works out doesn't depend on what other steps have written.",
+]
+not_covered = "Sums: adding in another order can be rounded differently. Tables: the order doesn't matter only if every step writes to its own place, which isn't checked."
+from = "tinygrad, which puts loops inside each other by their number"
