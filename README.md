@@ -35,7 +35,8 @@ then skips. Is that enough for *every* input? A proving agent settled it: yes, i
 
 ## Results
 
-Five fresh agents got one claim each. They weren't told that some were false.
+Nine fresh agents got one claim each. They weren't told that some were false. These are six of them. The other three, two
+proved and one broken, are about a kernel that agents are about to work on, so we don't publish them yet.
 
 | Claim | Answer | Tries |
 |---|---|---|
@@ -43,11 +44,12 @@ Five fresh agents got one claim each. They weren't told that some were false.
 | Hidden keys can be skipped without checking that | **Broken** | 1 |
 | Hidden keys can be skipped when looking for the largest score | **Proved** | 1 |
 | The same, with the two sides of the comparison swapped | **Broken** | 1 |
+| Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | **Proved** | 1 |
 | A memory can be kept as its old version plus a list of changes | **Proved** | 1 |
 
 - **These were short questions,** so they don't show how agents do on hard ones.
-- **We wrote the two false claims on purpose,** to see if an agent can say no. The quick search also finds both, in about a
-  second each.
+- **We wrote the false claims on purpose,** to see if an agent can say no. The quick search also finds the two shown here, in
+  about a second each.
 - **We had already proved the last one,** so it was a test of the loop. Two bugs of ours got in that agent's way, and we ran
   the final check by hand on its unchanged file.
 

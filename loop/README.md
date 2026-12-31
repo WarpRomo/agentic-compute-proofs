@@ -37,8 +37,6 @@ tries. After each one it gets Lean's errors.
 After it has stopped, `python loop/loop.py close FOLDER --transcript LOG` reads its log and lists everything it touched
 outside its folder. Staying there is a rule in its prompt, not a wall.
 
-`any_reference` has no answer yet: is Flash Attention with a guessed maximum the same for every guess?
-
 ## 3. Read the answer
 
 It says what was assumed, what isn't covered and what kind of numbers it is about. Read the claim too: a correct proof of the

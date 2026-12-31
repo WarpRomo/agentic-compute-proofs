@@ -81,6 +81,8 @@ The two proofs about skipping hidden keys hold for any numbers that follow a [sh
 
 For the largest score the order matters. Chips may write it as `(a < b) ? b : a`, and every comparison with NaN is false. With the largest score so far as `a`, a hidden key changes nothing. As `b`, a hidden key can wipe out a NaN that was there before.
 
+The proof about Flash Attention's guess is for exact numbers. Every guess has to be finite, and 2^x is exact, while the kernel uses a fast approximation.
+
 Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it doesn't cover.
 
 ## What is not proved
