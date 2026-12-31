@@ -55,13 +55,17 @@ If Lean isn't on your PATH, put `PATH=folder/with/lake` in a file called `local.
 
 ## What isn't public
 
-- **The agents' proofs,** because we may give the same claims to other agents.
-- **Some claims and one finished proof** about a kernel that agents are about to work on, so that nobody's agent can look up
-  the answer.
+Some claims, their answers and one finished proof about a kernel that agents are about to work on, so that nobody's agent can
+look up the answer.
+
+All other answers are in [claims/](../claims), as `Proof.lean` next to the claim, exactly as the agents wrote them. So a new
+agent could look one up. `start` gives it only the claim, and `close` lists every tool call that names `claims/` or searches
+without saying where. For a fair test, use a claim that has no answer yet.
 
 ## Tests
 
 ```
 python tests/test_check.py     # the checker says yes to a real proof and no to every trick
+python tests/test_answers.py   # every answer in claims/ has to match the table in README.md
 python tests/test_search.py    # the search agrees with Lean on four settled claims
 ```

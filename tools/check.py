@@ -1,6 +1,6 @@
 """Is it really proved?
 
-    python tools/check.py                        build this project and check everything in results.toml
+    python tools/check.py                        check everything: results.toml, and the agents' answers in claims/
     python tools/check.py CLAIM PROOF [--json]   check one answer to one claim
 
 A person, or someone they trust, writes the claim, and an agent only writes the answer:
@@ -228,6 +228,26 @@ def about(claim):
     return found | {"lean": text[text.index("def Claim") :].strip()}
 
 
+def check_answers():
+    """Every agent's answer in claims/, and that the table in README.md says the same."""
+    readme = (HOME / "README.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\|.*\[\*\*(\w+)\*\*\]\(claims/(\w+)/Proof\.lean\)", readme, re.MULTILINE)
+    table = {name: verdict for verdict, name in rows}
+    answers = {p.parent.name: p for p in sorted((HOME / "claims").glob("*/Proof.lean"))}
+    good = True
+    for name, path in answers.items():
+        found = check_answer(path.with_name("Claim.lean"), path)
+        print(f"{found['verdict'].upper():<10} claims/{name} (an agent's answer)")
+        print(f"           {found['problem'] or about(path.with_name('Claim.lean'))['says']}")
+        if table.get(name, "").lower() != found["verdict"]:
+            print(f"           README.md says something else: {table.get(name, 'nothing')}")
+            good = False
+    for name in table.keys() - answers.keys():
+        print(f"README.md links to an answer for {name}, but there is none")
+        good = False
+    return good
+
+
 def in_words(claim, answer):
     """The report people read."""
     found = about(claim)
@@ -255,7 +275,10 @@ def main():
     options = parser.parse_args()
     if not options.files:
         with alone():
-            raise SystemExit(0 if check_project() else 1)
+            good = check_project()
+        good = check_answers() and good
+        print("Everything holds." if good else "Something doesn't hold. See above.")
+        raise SystemExit(0 if good else 1)
     if len(options.files) != 2:
         parser.error("give a claim and an answer")
     claim, answer = options.files

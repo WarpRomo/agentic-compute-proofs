@@ -41,15 +41,17 @@ don't publish them yet.
 
 | Claim | Answer | Tries |
 |---|---|---|
-| Hidden keys can be skipped if everything they are combined with is finite | **Proved** | 1 |
-| Hidden keys can be skipped without checking that | **Broken** | 1 |
-| Hidden keys can be skipped when looking for the largest score | **Proved** | 1 |
-| The same, with the two sides of the comparison swapped | **Broken** | 1 |
-| Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | **Proved** | 1 |
-| A memory can be kept as its old version plus a list of changes | **Proved** | 1 |
-| Splitting a loop in two, as the compiler pass `shared_heads` does, changes no result, if the loops run in the order the program lists them | **Proved** | 1 |
-| Swapping the numbers of loops, as that pass also does, changes no result | **Proved** | 1 |
-| Loops inside each other can go in any order: same results, each exactly as often | **Proved** | 1 |
+| Hidden keys can be skipped if everything they are combined with is finite | [**Proved**](claims/skip_masked/Proof.lean) | 1 |
+| Hidden keys can be skipped without checking that | [**Broken**](claims/skip_masked_unchecked/Proof.lean) | 1 |
+| Hidden keys can be skipped when looking for the largest score | [**Proved**](claims/skip_masked_max/Proof.lean) | 1 |
+| The same, with the two sides of the comparison swapped | [**Broken**](claims/skip_masked_max_right/Proof.lean) | 1 |
+| Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | [**Proved**](claims/any_reference/Proof.lean) | 1 |
+| A memory can be kept as its old version plus a list of changes | [**Proved**](claims/small_changes/Proof.lean) | 1 |
+| Splitting a loop in two, as the compiler pass `shared_heads` does, changes no result, if the loops run in the order the program lists them | [**Proved**](claims/shared_heads/Proof.lean) | 1 |
+| Swapping the numbers of loops, as that pass also does, changes no result | [**Proved**](claims/shared_heads_swap/Proof.lean) | 1 |
+| Loops inside each other can go in any order: same results, each exactly as often | [**Proved**](claims/loop_order/Proof.lean) | 1 |
+
+**Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
 
 These were short questions, so they don't show how agents do on hard ones. We wrote the false claims on purpose, to see if an
 agent can say no. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
@@ -83,16 +85,17 @@ memory:
 
 ```
 lake exe cache get         # download Mathlib, Lean's library of mathematics
-python tools/check.py      # build, and check every result: a few minutes
+python tools/check.py      # check every answer above and our other proofs: about 7 minutes
+python tools/check.py claims/loop_order/Claim.lean claims/loop_order/Proof.lean    # or just one
 ```
 
 [How to ask a question and run a proving agent](loop/)
 
 | Folder | What's in it |
 |---|---|
-| [claims/](claims) | The questions, in plain words and in Lean |
+| [claims/](claims) | The questions, in plain words and in Lean, with the agents' answers |
 | [Model/](Model) | What the words in a claim mean exactly. Agents get these |
-| [ComputeProofs/](ComputeProofs) | Finished proofs. Agents don't get these |
+| [ComputeProofs/](ComputeProofs) | Our other proofs. New agents don't get these or the answers |
 | [loop/](loop), [tools/](tools) | The agent loop, the search and the checker |
 | [bridge/](bridge) | Checks what a Python pass did against proved rules |
 

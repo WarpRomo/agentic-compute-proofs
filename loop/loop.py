@@ -212,7 +212,8 @@ def calls(log):
 
 
 def outside(used, folder):
-    """Tool calls that go online, or name a place that isn't the agent's folder or Mathlib."""
+    """Tool calls that go online, or name a place that isn't the agent's folder or Mathlib. Agents start in
+    this repo, which has finished answers in claims/, so a search without a folder counts too."""
     fine = [folder.as_posix(), MATHLIB.as_posix(), (HOME / "loop/loop.py").as_posix(), "/dev/null"]
     found = []
     for name, said in used:
@@ -220,7 +221,8 @@ def outside(used, folder):
         text = re.sub(r"(?<![\w/])/([a-zA-Z])/", lambda m: f"{m[1].upper()}:/", text)
         for place in fine:
             text = re.sub(re.escape(place), "", text, flags=re.IGNORECASE)
-        if name.startswith(("Web", "mcp__")) or re.search(r"[a-zA-Z]:/|\.\./|~/|/mnt/|\$HOME", text):
+        here = name in ("Glob", "Grep") and '"path"' not in said or re.search(r"\b(claims|ComputeProofs)/", text)
+        if here or name.startswith(("Web", "mcp__")) or re.search(r"[a-zA-Z]:/|\.\./|~/|/mnt/|\$HOME", text):
             found.append(f"{name}: {said[:200]}")
     return found
 
