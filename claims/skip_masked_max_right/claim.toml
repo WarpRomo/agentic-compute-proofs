@@ -1,0 +1,5 @@
+says = "Hidden keys can be left out of the row's maximum, also when the running maximum is on the right."
+numbers = "exact, with infinity and NaN"
+assumes = ["The maximum is (a < b) ? b : a with the running maximum on the right, and it starts at minus infinity."]
+not_covered = "Rounding, and the code of the pass."
+from = "this project, to see if the system can say no"

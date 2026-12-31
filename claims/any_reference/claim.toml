@@ -1,0 +1,5 @@
+says = "Flash Attention with a guessed maximum gives the exact answer for any finite reference, moved at any step."
+numbers = "exact"
+assumes = ["Every reference is a real number. The kernel starts at minus infinity and moves before it adds anything visible.", "2^x is exact. The kernel uses a fast approximation."]
+not_covered = "Rounding, overflow, and the kernel's code."
+from = "agentic-kernels, flash-attention/kernels/nvidia/v3_less_waiting.cu"

@@ -1,0 +1,5 @@
+says = "Hidden keys can be left out of the sum without looking at the values first."
+numbers = "exact, with infinity and NaN"
+assumes = ["Before the exp a hidden score is only shifted by finite numbers, multiplied with positive ones, or converted."]
+not_covered = "Rounding, and the code of the pass."
+from = "this project, to see if the system can say no"

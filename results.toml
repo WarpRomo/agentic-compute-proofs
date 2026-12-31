@@ -1,0 +1,62 @@
+# Everything this project calls proved. tools/check.py checks exactly this list.
+# `about` says what kind of thing is proved: so far only the math, never the code itself.
+
+[[result]]
+theorem = "ComputeProofs.table_eq"
+about = "math, any commutative ring"
+says = "After any number of tokens, the table is the faded old table plus the faded changes."
+
+[[result]]
+theorem = "ComputeProofs.SmallChanges.same"
+about = "math, any commutative ring"
+says = "The rewritten program reads the same as the plain one at every token, even when what a token writes depends on what was read before. The memory made at the end is the same too."
+
+[[result]]
+theorem = "ComputeProofs.SmallChanges.later_reading"
+about = "math, any commutative ring"
+says = "Any later reading is the old memory times the reading row, plus a few products of short vectors."
+
+[[result]]
+theorem = "ComputeProofs.cut_mul_pad"
+about = "math, any semiring"
+says = "Padding both tables with zeros, multiplying, and dropping the extra answers is the same as multiplying."
+
+[[result]]
+theorem = "ComputeProofs.attention_extra_keys"
+about = "math, real numbers and minus infinity"
+says = "Extra keys with a score of minus infinity change nothing in softmax attention."
+
+[[result]]
+theorem = "ComputeProofs.EvenSizes.same"
+about = "math, real numbers and minus infinity"
+says = "Softmax attention on padded queries, keys and values, with the extra keys masked and the extra answers dropped, is the same."
+
+[[result]]
+theorem = "ComputeProofs.running_eq_attention"
+about = "math, real numbers and minus infinity"
+says = "Softmax attention piece by piece, with a running maximum and sums, equals doing it all at once, however the keys are cut."
+
+[[result]]
+theorem = "ComputeProofs.running_range"
+about = "math, real numbers and minus infinity"
+says = "If a key is visible, the number divided by at the end is between 1 and the number of keys."
+
+[[result]]
+theorem = "ComputeProofs.flush_error"
+about = "math, real numbers, flushing only"
+says = "If a chip turns weights below a limit into 0, the answer moves by at most keys * limit * largest value."
+
+[[result]]
+theorem = "ComputeProofs.safe_keys"
+about = "math, real numbers, flushing only"
+says = "With the NPU's limit of 2^-14, error * 16384 keys are always safe: 163 keys for 1% of the largest value."
+
+[[result]]
+theorem = "ComputeProofs.flush_loses_all"
+about = "math, real numbers, flushing only"
+says = "With more than 16384 equally important keys, every weight becomes 0 and so does the answer."
+
+[[result]]
+theorem = "ComputeProofs.flush_error_is_near"
+about = "math, real numbers, flushing only"
+says = "There are weights that really lose half of what flush_error allows, so the bound is at most about twice too careful."

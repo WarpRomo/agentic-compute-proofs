@@ -1,0 +1,10 @@
+says = "Hidden keys can be left out of the row's maximum without changing it, whatever the scores are."
+numbers = "any that follow the rules in Model/Masked.lean, also rounded ones, with infinity and NaN"
+assumes = [
+    "The maximum is (a < b) ? b : a with the running maximum on the left, and it starts at minus infinity.",
+    "Hidden scores are only shifted by finite numbers, multiplied with positive ones, or converted.",
+    "The chip follows the rules: nothing is below minus infinity, and comparing with NaN gives false.",
+    "The keys that stay are looked at in the same order as before.",
+]
+not_covered = "The code of the pass, that the chip follows the rules, and which side the generated code puts the running maximum on."
+from = "agentic-attention, passes/skip_masked.py"

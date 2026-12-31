@@ -1,0 +1,10 @@
+says = "Hidden keys can be left out of the sum without changing the answer, whatever the scores are, if everything a hidden key is combined with is finite."
+numbers = "any that follow the rules in Model/Masked.lean, also rounded ones, with infinity and NaN"
+assumes = [
+    "Before the exp a score is only shifted by finite numbers, multiplied with positive ones, or converted. After it, it is only multiplied with finite numbers or converted. The pass checks this when the program runs.",
+    "The chip follows the rules: for example, 0 times a finite number is 0 or -0, and adding either changes nothing.",
+    "A running total is never -0. That's right for IEEE numbers that start at 0, but not if the chip turns tiny negative totals into -0. Then only the sign of a zero could differ.",
+    "The keys that stay are added in the same order as before.",
+]
+not_covered = "The code of the pass, that the chip follows the rules, a multiply and add in one step, and different kinds of NaN."
+from = "agentic-attention, passes/skip_masked.py"

@@ -1,0 +1,271 @@
+"""Is it really proved?
+
+    python tools/check.py                        build this project and check everything in results.toml
+    python tools/check.py CLAIM PROOF [--json]   check one answer to one claim
+
+A person, or someone they trust, writes the claim, and an agent only writes the answer:
+
+    Claim.lean   import Model            Proof.lean   import Claim
+                 /-- in plain words -/                theorem proof : Claim := ...
+                 def Claim : Prop := ...              or: theorem broken : ¬ Claim := ...
+
+"Proved" means: Lean accepts the proof, it proves exactly the claim, it has no `sorry`, it adds no
+axioms to Lean's usual three, and Lean's separate checker agrees with the finished file. It does not
+mean that the claim is the right one, or that somebody's code is correct. A person has to read the
+claim, and compare it with the code.
+
+This stops mistakes and shortcuts. It isn't a sandbox: a Lean file can run code while it is checked.
+Words that do that are refused, but run agents' files where they can do no harm.
+"""
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+
+
+def local_settings():
+    """local.env can say where Lean is, as NAME=value lines, so agents don't need any setup. PATH is
+    added in front of the usual one."""
+    file = HOME / "local.env"
+    for line in file.read_text(encoding="utf-8").splitlines() if file.exists() else []:
+        name, found, value = line.partition("=")
+        if found and name == "PATH":
+            os.environ["PATH"] = value + os.pathsep + os.environ["PATH"]
+        elif found:
+            os.environ.setdefault(name, value)
+
+
+local_settings()
+
+# Ways to run code, to add notation that hides something, or to skip Lean's own checking.
+# native_decide is one of them: it would add Lean's compiler to what has to be trusted.
+RUNS_CODE = r"""\b(run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|
+    notation|infix[lr]?|prefix|postfix|unsafe|extern|implemented_by|initialize|builtin_initialize|
+    csimp|native_decide|debug\.\w+|IO)\b|\#eval\b"""
+UNFINISHED = r"\b(axiom|sorry|admit)\b|\#\w+"
+SOLUTIONS = "ComputeProofs"  # finished proofs. Agents only get them when they are given on purpose
+
+
+@contextlib.contextmanager
+def alone():
+    """One Lean at a time: each can need several GB of memory."""
+    path = Path(tempfile.gettempdir()) / "agentic-compute-proofs.lock"
+    with open(path, "a+") as file:
+        while True:
+            try:
+                file.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.5)
+        yield  # closing the file lets go of the lock
+
+
+def run(*words, folder=HOME, seconds=900, **more):
+    env = {"LEAN_NUM_THREADS": "1"} | os.environ | more
+    words = shutil.which(words[0], path=env["PATH"]) or words[0], *words[1:]
+    gently = {"creationflags": 0x4000} if os.name == "nt" else {}  # let everything else go first
+    try:
+        done = subprocess.run(
+            words, cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=seconds, **gently,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return False, f"stopped after {seconds} seconds"
+    lines = (done.stdout + done.stderr).splitlines()
+    return done.returncode == 0, "\n".join(x for x in lines if "consider adding `module`" not in x)
+
+
+def lean_home():
+    """(folder with Lean's programs, where Lean finds this project and Mathlib)"""
+    ask = "import os; print(os.environ['LEAN_SYSROOT']); print(os.environ['LEAN_PATH'])"
+    worked, said = run("lake", "env", sys.executable, "-c", ask)
+    if not worked:
+        raise SystemExit(said)
+    home, path = said.splitlines()[-2:]
+    return Path(home) / "bin", path
+
+
+def inspect(module, *theorems, **env):
+    """What tools/Check.lean says about these theorems."""
+    lean, path = lean_home()
+    env = {"LEAN_PATH": path} | env
+    worked, said = run(str(lean / "lean"), "--run", str(HOME / "tools/Check.lean"), module, *theorems, **env)
+    found = [json.loads(x) for x in said.splitlines() if x.startswith("{")]
+    if not worked or len(found) != len(theorems):
+        raise SystemExit(said)
+    return found
+
+
+def wrong(x):
+    """What is wrong with a theorem, or None."""
+    extra = x["extra axioms"]
+    return x["problem"] or (f"it rests on {', '.join(extra)}" if extra else None)
+
+
+def check_project():
+    worked, said = run("lake", "build")
+    if not worked or "declaration uses `sorry`" in said:
+        raise SystemExit(said)
+    results = tomllib.loads((HOME / "results.toml").read_text(encoding="utf-8"))["result"]
+    problems = [wrong(x) for x in inspect("ComputeProofs", *(r["theorem"] for r in results))]
+    for result, problem in zip(results, problems):
+        print(f"{'NOT PROVED' if problem else 'PROVED    '} {result['theorem']} ({result['about']})")
+        print(f"           {problem or result['says']}")
+    modules = [
+        ".".join(p.relative_to(HOME).with_suffix("").parts)
+        for name in ("Model", "ComputeProofs")
+        for p in sorted((HOME / name).rglob("*.lean"))
+    ]
+    worked, said = run("lake", "env", "leanchecker", *modules)
+    print("Lean's separate checker agrees." if worked else said)
+    return worked and not any(problems)
+
+
+def plain(text):
+    """Lean text without comments, which may nest, and without strings."""
+    text, out, deep, i = re.sub(r'"(\\.|[^"\\])*"', '""', text), [], 0, 0
+    while i < len(text):
+        if text.startswith("/-", i):
+            deep, i = deep + 1, i + 2
+        elif deep and text.startswith("-/", i):
+            deep, i = deep - 1, i + 2
+        elif not deep and text.startswith("--", i):
+            i = text.find("\n", i) if "\n" in text[i:] else len(text)
+        else:
+            out.append("" if deep else text[i])
+            i += 1
+    return "".join(out)
+
+
+def refused(text, finished=True, library=False):
+    """Why we don't even give this text to Lean, or None."""
+    text = plain(text)
+    words = f"{RUNS_CODE}|{UNFINISHED}" if finished else RUNS_CODE
+    if found := re.search(words, text, re.VERBOSE):
+        return f"these files may not use `{found.group()}`"
+    allowed = {"Claim", "Model", "Mathlib"} | ({SOLUTIONS} if library else set())
+    for name in re.findall(r"\bimport\s+(?:all\s+)?(\S+)", text):
+        if name.split(".")[0] not in allowed:
+            return f"these files may not import {name}"
+        if name == "Mathlib":
+            return "`import Mathlib` takes too much memory. Use `import Model.Tools`, and add single parts"
+    return None
+
+
+def compile_files(folder, names, seconds, lean, path):
+    """Lean's complaint about the first file it doesn't accept, or None, and what else it said."""
+    env, said = {"LEAN_PATH": path + os.pathsep + str(folder)}, ""
+    for name in names:
+        words = str(lean / "lean"), f"{name}.lean", "-o", f"{name}.olean"
+        worked, said = run(*words, folder=folder, seconds=seconds, **env)
+        if not worked:
+            return f"Lean doesn't accept {name}.lean:\n{said.strip()}", ""
+    return None, said
+
+
+def check_answer(claim, answer, seconds=300, library=False):
+    """{"verdict": "proved", "broken" or "not settled", "problem": ..., "axioms": [...]}"""
+
+    def no(problem):
+        return {"verdict": "not settled", "problem": problem, "axioms": []}
+
+    text = Path(answer).read_text(encoding="utf-8")
+    if problem := refused(text, library=library):
+        return no(problem)
+    says_no = re.search(r"\btheorem\s+broken\b", plain(text))
+    theorem = "broken=not:Claim" if says_no else "proof=Claim"
+    with tempfile.TemporaryDirectory() as folder, alone():
+        folder, (lean, path) = Path(folder), lean_home()
+        shutil.copy(claim, folder / "Claim.lean")
+        shutil.copy(answer, folder / "Proof.lean")
+        problem, _ = compile_files(folder, ["Claim"], seconds, lean, path)
+        if problem:
+            raise SystemExit(f"The claim itself is wrong, which isn't the answer's fault. {problem}")
+        before = hashlib.sha256((folder / "Claim.olean").read_bytes()).digest()
+        problem, _ = compile_files(folder, ["Proof"], seconds, lean, path)
+        if problem:
+            return no(problem)
+        if hashlib.sha256((folder / "Claim.olean").read_bytes()).digest() != before:
+            return no("the claim changed while the proof was checked")
+        env = {"LEAN_PATH": path + os.pathsep + str(folder)}
+        (found,) = inspect("Proof", theorem, **env)
+        if problem := wrong(found):
+            return no(problem)
+        worked, said = run(str(lean / "leanchecker"), "Claim", "Proof", folder=folder, **env)
+        if not worked:
+            return no(f"Lean's separate checker disagrees:\n{said.strip()}")
+    return {"verdict": "broken" if says_no else "proved", "problem": None, "axioms": found["axioms"]}
+
+
+def about(claim):
+    """What a claim means, for a reader who doesn't know Lean."""
+    claim = Path(claim)
+    text = claim.read_text(encoding="utf-8")
+    comment = re.search(r"/--(.*?)-/\s*def Claim\b", text, re.DOTALL)
+    found = {"says": " ".join(comment.group(1).split()) if comment else None}
+    if (notes := claim.with_name("claim.toml")).exists():
+        found |= tomllib.loads(notes.read_text(encoding="utf-8"))
+    return found | {"lean": text[text.index("def Claim") :].strip()}
+
+
+def in_words(claim, answer):
+    """The report people read."""
+    found = about(claim)
+    first = {
+        "proved": "PROVED. This is true, for every input that meets the assumptions:",
+        "broken": "BROKEN. This is not true in general, and there is a proof of that:",
+        "not settled": "NOT SETTLED:",
+    }
+    lines = [first[answer["verdict"]], f"  {found['says']}", ""]
+    if answer["problem"]:
+        return "\n".join([*lines, f"What went wrong: {answer['problem']}"])
+    lines += [f"Numbers:      {found.get('numbers', 'not said')}"]
+    lines += [f"Assumed:      {x}" for x in found.get("assumes", [])]
+    lines += [f"Not covered:  {found.get('not_covered', 'not said')}"]
+    lines += [f"Axioms:       {', '.join(answer['axioms'])} (Lean's usual ones)", "", found["lean"]]
+    return "\n".join(lines)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("files", nargs="*", help="the claim and the answer")
+    parser.add_argument("--json", action="store_true", help="print everything as JSON")
+    parser.add_argument("--seconds", type=int, default=300, help="the longest a proof may take")
+    options = parser.parse_args()
+    if not options.files:
+        with alone():
+            raise SystemExit(0 if check_project() else 1)
+    if len(options.files) != 2:
+        parser.error("give a claim and an answer")
+    claim, answer = options.files
+    result = check_answer(claim, answer, options.seconds)
+    if options.json:
+        print(json.dumps(result | about(claim), ensure_ascii=False, indent=1))
+    else:
+        print(in_words(claim, result))
+    raise SystemExit(1 if result["verdict"] == "not settled" else 0)
+
+
+if __name__ == "__main__":
+    main()

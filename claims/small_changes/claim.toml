@@ -1,0 +1,5 @@
+says = "Keeping the old memory and a list of changes gives the same readings and the same final memory as rewriting the memory for every token."
+numbers = "exact"
+assumes = ["Fades and rows don't depend on the memory. Columns may."]
+not_covered = "Rounding, infinity and NaN, and the code of the pass."
+from = "agentic-attention, passes/small_changes.py"

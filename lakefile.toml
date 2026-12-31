@@ -1,0 +1,18 @@
+name = "agentic-compute-proofs"
+defaultTargets = ["Model", "ComputeProofs"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.37.1"
+
+[[lean_lib]]
+name = "ComputeProofs"
+
+# Definitions only, so agents can see what a claim means without seeing how to prove it
+[[lean_lib]]
+name = "Model"
