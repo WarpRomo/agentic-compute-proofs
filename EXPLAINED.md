@@ -83,7 +83,7 @@ These are worst cases. agentic-attention measured a typical error of 1.2% with 2
 
 **Does that say anything about the Python file?** Yes, one graph at a time. The pass tells us which loops it split. A [small Lean program](bridge/Compare.lean) makes the same splits with the proved rule and compares the outcome with what the Python pass made. If they are equal, the proof covers this result, however the Python code got there. If not, the change should be thrown away. This is an old idea called translation validation: check each result instead of proving the program that makes it.
 
-We ran it on 2,533 graphs that the Python pass changed, 214 from attention programs of random sizes and 2,319 random ones. All were equal. After about two seconds to start, a check takes well under a millisecond. It isn't built into the compiler yet, so we run it by hand.
+We ran it on 2,533 graphs that the Python pass changed, 214 from attention programs of random sizes and 2,319 random ones. All were equal. After about two seconds to start, a check takes well under a millisecond. The compiler doesn't run it on its own yet.
 
 **Why not prove the Python pass itself?** Then every change to it would need a new proof. In [one comparison](https://arxiv.org/abs/2605.08927) (preprint) an AI agent wrote three simple optimizations both ways. Proving them took about 9 to 25 times as many tokens as checking their results, or about 4 times if work on the checker is counted. The agent also kept making the proved ones do less. So we prove the rule once, and check each use of it.
 
@@ -93,12 +93,14 @@ We ran it on 2,533 graphs that the Python pass changed, 214 from attention progr
 - Whole numbers have no limit in Lean, so a position that's too large for the chip isn't covered.
 - The pass also swaps loops whose length is only known when the program runs. The copy leaves that out.
 
-To repeat the comparison (Linux, tinygrad 0.15.0, no GPU):
+To check a version of the pass yourself (Linux, tinygrad 0.15.0, no GPU, about 20 seconds):
 
 ```
-python bridge/graphs.py path/to/agentic-attention graphs.jsonl
-lake env lean --run bridge/Compare.lean graphs.jsonl
+lake build Model
+python bridge/check.py path/to/agentic-attention
 ```
+
+It answers that the pass follows the rule, that it doesn't, or that it can't tell. We tried it on the real pass and on four changed ones: two that split wrongly, one that splits in a way it doesn't know, and one that does nothing. All five answers were as expected. A pass that doesn't follow the rule may still be right, it just isn't covered by the proof.
 
 ## What the agents' proofs assume
 

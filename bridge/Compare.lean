@@ -43,10 +43,15 @@ def same (line : String) : Except String Bool := do
 def main (args : List String) : IO UInt32 := do
   let mut good := 0
   let mut bad := 0
+  let mut unclear := 0
   for line in ← IO.FS.lines (args.headD "graphs.jsonl") do
+    if let .ok why := Json.parse line >>= (·.getObjVal? "unclear") then
+      unclear := unclear + 1
+      IO.println s!"can't tell: {why.compress}"
+      continue
     match same line with
     | .ok true => good := good + 1
     | .ok false => bad := bad + 1; IO.println s!"different: {line.take 300}"
     | .error why => bad := bad + 1; IO.println s!"{why}: {line.take 300}"
   IO.println s!"{good} graphs came out the same, {bad} didn't"
-  return if bad == 0 && good > 0 then 0 else 1
+  return if bad > 0 then 1 else if unclear > 0 || good == 0 then 2 else 0
