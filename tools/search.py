@@ -1,42 +1,111 @@
-"""Look for an input where the faster version gives another answer. It takes seconds, so ask this first.
+"""Look for an input where the faster version is wrong. It takes seconds, so ask this first.
 
-    python tools/search.py QUESTION.py [--json]
+    python tools/search.py QUESTION [--json]
 
-A question is a small Python file, with NumPy's functions at hand and no imports:
+A question is a small Python file, or a .md file with one ```python block. NumPy's functions are there
+without an import.
 
-    inputs = {"score": ("n",), "hidden": ("n", bool), "scale": ()}   # sizes, and bool or int if not a number
-    def allowed(score, hidden, scale): return scale > 0              # what the pass checks first. May be left out
+    bits = 16              # the chip's numbers: 16, 32 or 64
+    zero_below = 2**-14    # a rule of the chip: smaller results become 0. May be left out
+    error = 0.01           # how far off an answer may be, compared with the largest one. May be left out
+    sizes = {"n": 2048}    # the largest size to try. Without it, 4
+    inputs = {"score": ("n",), "hidden": ("n", bool), "scale": ()}    # sizes, and bool or int if not a number
+
+    def applies(score, hidden, scale): return scale > 0    # what the pass checks first. May be left out
     def before(score, hidden, scale): ...
     def after(score, hidden, scale): ...
 
-"Broken" means it found such an input. Finding none proves nothing: then it's a question for Lean.
+The right answer is `before` in 64 bits. `after` runs with the chip's numbers and rules. An error that
+rounding the inputs would cause too isn't blamed on it.
+
+"Broken" means there is an input where `after` is wrong and `before` isn't, on the chip. "Wrong before too"
+means that `before` was about as wrong wherever `after` was. Finding none is no proof: that's a question for Lean.
 """
 
 import argparse
 import ast
+import functools
 import json
 import multiprocessing
+import os
+import re
 import sys
+import time
+import types
 from pathlib import Path
 
 import numpy as np
 
-SPECIAL = {
-    "ordinary numbers": [],
-    "infinity or NaN": [np.inf, -np.inf, np.nan],
-    "very large or tiny numbers": [1e300, -1e300, 1e-300, -1e-300],
-}
-WORDS = """abs all any arange argmax argsort array bool_ ceil clip concatenate cos cumsum diag dot einsum empty_like
-    exp exp2 eye float64 floor full full_like inf int64 isfinite isinf isnan log log2 logical_and logical_not
-    logical_or max maximum mean min minimum nan ones ones_like outer pad prod repeat reshape sign sin sqrt stack
-    sum tanh tile tril triu where zeros zeros_like""".split()
+WORDS = """abs all any arange argmax argsort array ceil clip concatenate cos cumsum diag dot einsum empty_like exp
+    exp2 eye floor full full_like isfinite isinf isnan log log2 logical_and logical_not logical_or matmul max
+    maximum mean min minimum ones ones_like outer pad prod repeat reshape sign sin sqrt stack sum tanh tile tril
+    triu where zeros zeros_like""".split()
 PYTHON = {x.__name__: x for x in (bool, enumerate, float, int, len, list, range, reversed, tuple, zip)}
-METHODS = {"T", "shape", "size", "ndim", "copy", "astype", "reshape", "append", *WORDS}
-CLOSE = 1e-6
+METHODS = {"T", "shape", "size", "ndim", "copy", "append", "inf", "nan", *WORDS}
+ERROR = {16: 1e-2, 32: 1e-4, 64: 1e-6}
+LARGE = {16: 6e4, 32: 3e38, 64: 1e300}
+MEMORY = 2 * 1024**3
+
+
+class Chip(np.ndarray):
+    """A table of a chip's numbers. Every result is rounded to its type, and may be turned into 0."""
+
+    kind, zero_below = np.float64, 0.0
+
+    def __array_ufunc__(self, ufunc, method, *given, out=None, **more):
+        given = [self.plain(x) for x in given]
+        with np.errstate(all="ignore"):
+            found = getattr(ufunc, method)(*given, **more)
+        if out:
+            out[0].view(np.ndarray)[...] = self.plain(self.make(found))
+            return out[0]
+        return tuple(map(self.make, found)) if isinstance(found, tuple) else self.make(found)
+
+    @classmethod
+    def plain(cls, x):
+        if isinstance(x, (np.ndarray, np.generic)):
+            x = np.asarray(x).view(np.ndarray)
+            return x.astype(cls.kind) if x.dtype.kind == "f" else x
+        return x
+
+    @classmethod
+    def make(cls, x):
+        if not isinstance(x, (np.ndarray, np.generic, float)):
+            return x
+        x = np.asarray(x).view(np.ndarray)
+        if x.dtype.kind == "f":
+            with np.errstate(all="ignore"):
+                x = x.astype(cls.kind)
+                x = np.where(np.abs(x) < cls.zero_below, np.copysign(cls.kind(0), x), x)
+        return x.view(cls)
+
+    def __getitem__(self, at):
+        return self.make(super().__getitem__(at))
+
+    def __iter__(self):
+        return (self[i] for i in range(len(self)))
+
+
+def on(chip, code):
+    """The question's functions, calculating with this chip's numbers."""
+
+    def wrap(f):
+        @functools.wraps(f)
+        def g(*a, **k):
+            return chip.make(f(*a, **k))
+
+        return g
+
+    names = {x: wrap(getattr(np, x)) for x in WORDS} | {"inf": np.inf, "nan": np.nan}
+    names |= {"np": types.SimpleNamespace(**names), "__builtins__": PYTHON}
+    exec(code, names)  # noqa: S102
+    return names
 
 
 def load(text):
-    """The question's functions. Only plain calculating is allowed, since an agent wrote this."""
+    """Only plain calculating is allowed, since an agent wrote this."""
+    if block := re.search(r"```python\n(.*?)```", text, re.DOTALL):
+        text = block.group(1)
     tree = ast.parse(text)
     for x in ast.walk(tree):
         if isinstance(x, (ast.Import, ast.ImportFrom, ast.Global, ast.ClassDef, ast.With, ast.Try)):
@@ -45,100 +114,185 @@ def load(text):
             raise ValueError(f"line {x.lineno}: a question can't use .{x.attr}")
         if isinstance(x, ast.Name) and x.id.startswith("_"):
             raise ValueError(f"line {x.lineno}: a question can't use {x.id}")
-    names = {"__builtins__": PYTHON} | {x: getattr(np, x) for x in WORDS} | {"np": np}
-    exec(compile(tree, "question", "exec"), names)  # noqa: S102
-    for x in ("inputs", "before", "after"):
+    code = compile(tree, "question", "exec")
+    exact = type("Exact", (Chip,), {})
+    names = on(exact, code)
+    for x in ("bits", "inputs", "before", "after"):
         if x not in names:
             raise ValueError(f"the question has no `{x}`")
-    return names
+    if names["bits"] not in ERROR:
+        raise ValueError("`bits` has to be 16, 32 or 64")
+    kind = {16: np.float16, 32: np.float32, 64: np.float64}[names["bits"]]
+    chip = type("Real", (Chip,), {"kind": kind, "zero_below": float(names.get("zero_below", 0))})
+    return Question(names, on(chip, code), exact, chip)
 
 
-def draw(random, inputs, special):
-    """One random input. Small sizes, and few different numbers, so that ties and zeros happen."""
-    sizes, found = {}, {}
-    for name, shape in inputs.items():
-        kind = shape[-1] if shape and shape[-1] in (bool, int) else float
-        shape = [s if isinstance(s, int) else sizes.setdefault(s, int(random.integers(1, 5)))
-                 for s in shape if s not in (bool, int)]  # fmt: skip
-        if kind is bool:
-            found[name] = random.random(shape) < random.choice([0.2, 0.5, 0.8])
-        elif kind is int:
-            found[name] = random.integers(0, 5, shape)
-        else:
-            x = random.choice([-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0], shape)
-            if special:
-                x = np.where(random.random(shape) < random.choice([0, 0.2, 0.5]), random.choice(special, shape), x)
-            found[name] = x
-        if not shape:
-            found[name] = found[name].item() if kind is not float else np.float64(found[name])
-        elif kind is not float:
-            found[name] = np.asarray(found[name])
-    return found
+class Question:
+    def __init__(self, exact, real, exact_chip, chip):
+        self.exact, self.real, self.exact_chip, self.chip = exact, real, exact_chip, chip
+        self.bits, self.inputs, self.sizes = exact["bits"], exact["inputs"], exact.get("sizes", {})
+        self.error = float(exact.get("error", ERROR[self.bits]))
 
+    def draw(self, random, special):
+        """One random input. Mostly small, with few different numbers, so that ties and zeros happen."""
+        sizes, found, large = {}, {}, random.random() < 0.05
+        spread = random.choice([1, 10, 50])
+        for name, shape in self.inputs.items():
+            kind = shape[-1] if shape and shape[-1] in (bool, int) else float
+            dims = []
+            for s in (s for s in shape if s not in (bool, int)):
+                most = self.sizes.get(s, 4) if large else min(4, self.sizes.get(s, 4))
+                dims.append(s if isinstance(s, int) else sizes.setdefault(s, int(random.integers(1, most + 1))))
+            if kind is bool:
+                x = random.random(dims) < random.choice([0.2, 0.5, 0.8])
+            elif kind is int:
+                x = random.integers(0, 5, dims)
+            else:
+                x = random.choice([-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0], dims)
+                if random.random() < 0.5:
+                    x = random.normal(size=dims) * spread
+                if special:
+                    x = np.where(random.random(dims) < random.choice([0, 0.2, 0.5]), random.choice(special, dims), x)
+                x = np.asarray(x).astype(self.chip.kind)
+            found[name] = np.asarray(x)
+        return found
 
-def differ(a, b):
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    if a.shape != b.shape:
-        return True
-    same = (a == b) | (np.isnan(a) & np.isnan(b))
-    size = np.maximum(1, np.maximum(np.abs(a), np.abs(b)))
-    return not np.all(same | (np.isfinite(a) & np.isfinite(b) & (np.abs(a - b) <= CLOSE * size)))
+    def calculate(self, names, what, given):
+        chip = self.chip if names is self.real else self.exact_chip
+        return np.asarray(names[what](**{k: chip.make(v.copy()) for k, v in given.items()}), float).view(np.ndarray)
 
-
-def breaks(q, given):
-    """(before, after) if this input is allowed and the answers differ, or None."""
-    with np.errstate(all="ignore"):
-        if "allowed" in q and not np.all(q["allowed"](**copy(given))):
+    def look(self, given):
+        """None if the pass wouldn't act on this input, or what went wrong, which may be nothing."""
+        if "applies" in self.real and not np.all(self.calculate(self.real, "applies", given)):
             return None
-        a, b = q["before"](**copy(given)), q["after"](**copy(given))
-        return (a, b) if differ(a, b) else "same"
+        right = self.calculate(self.exact, "before", given)
+        fine = right[np.isfinite(right)]
+        if fine.size and np.abs(fine).max() > np.finfo(self.chip.kind).max:
+            return None  # the chip has no number for the right answer
+        after = self.calculate(self.real, "after", given)
+        if right.shape != after.shape:
+            raise ValueError(f"`before` gives a table of {right.shape} and `after` one of {after.shape}")
+        if not (off := self.off(right, after, given)):
+            return {}
+        now = self.calculate(self.real, "before", given)
+        too = self.off(right, now, given) * 2 >= off  # about as wrong as before
+        return {"right": right, "after": after, "before": now, "too": too, "off": off}
+
+    def off(self, right, found, given):
+        """How far off, compared with the largest answer, or 0 if that's fine."""
+        both = np.isfinite(right) & np.isfinite(found)
+        if not np.all(both | (right == found) | (np.isnan(right) & np.isnan(found))):
+            return float("inf")
+        if not both.any():
+            return 0
+        size = max(np.abs(right[both]).max(), np.finfo(self.chip.kind).tiny)
+        gap = np.where(both, np.abs(np.where(both, right, 0) - np.where(both, found, 0)), 0)
+        if gap.max() <= self.error * size:
+            return 0
+        moved = self.moved(right, given)
+        return float(gap.max() / size) if np.any(gap > self.error * size + 10 * moved) else 0
+
+    def moved(self, right, given):
+        """How much the right answer moves if the inputs are rounded a little differently. Few numbers are
+        moved one by one, so that nothing cancels, and many all at once."""
+        given = {k: v.astype(float) if v.dtype.kind == "f" else v for k, v in given.items()}
+        places = [(k, at) for k, v in given.items() if v.dtype.kind == "f" for at in range(v.size)]
+        few, total, random = len(places) <= 16, 0, np.random.default_rng(0)
+        eps = np.finfo(self.chip.kind).eps
+        for step in places if few else range(8):
+            near = {k: v.copy() for k, v in given.items()}
+            with np.errstate(all="ignore"):
+                if few:
+                    near[step[0]].reshape(-1)[step[1]] *= 1 + eps
+                else:
+                    for k, v in near.items():
+                        if v.dtype.kind == "f":
+                            near[k] = v * (1 + eps * random.choice([-1, 1], v.shape))
+                by = np.abs(self.calculate(self.exact, "before", near) - right)
+            by = np.where(np.isfinite(by), by, 0)
+            total = total + by if few else np.maximum(total, by)
+        return total
+
+    def simpler(self, given, until):
+        """Turn numbers into 1 or 0 as long as `after` stays wrong, so the example is easy to read."""
+        for name, x in given.items():
+            for at in np.ndindex(x.shape) if x.dtype.kind == "f" and x.size < 50 else ():
+                for plain in (1, 0):
+                    trial = {k: v.copy() for k, v in given.items()}
+                    trial[name][at] = plain
+                    found = self.look(trial)
+                    if found and not found["too"] and time.time() < until:
+                        given = trial
+                        break
+        return given
 
 
-def copy(given):
-    return {k: np.copy(v) if isinstance(v, np.ndarray) else v for k, v in given.items()}
+def show(x):
+    x = np.asarray(x)
+    return x.tolist() if x.size <= 50 else f"{x.size} numbers from {x.min():.4g} to {x.max():.4g}"
 
 
-def simpler(q, given):
-    """Turn numbers into 1 or 0 one by one as long as it stays broken, so the example is easy to read."""
-    for name, x in given.items():
-        if not isinstance(x, np.ndarray) or x.dtype == bool:
-            continue
-        for at in np.ndindex(x.shape):
-            for plain in (1, 0):
-                trial = copy(given)
-                trial[name][at] = plain
-                if isinstance(breaks(q, trial), tuple):
-                    given = trial
-                    break
-    return given
-
-
-def search(text, tries=4000):
-    q, random, allowed = load(text), np.random.default_rng(0), 0
-    for kind, special in SPECIAL.items():
-        smallest = None
+def search(text, seconds=30, tries=3000):
+    q, random, tried = load(text), np.random.default_rng(0), 0
+    large = LARGE[q.bits]
+    special = {
+        "ordinary numbers": [],
+        "infinity or NaN": [np.inf, -np.inf, np.nan],
+        "very large or tiny numbers": [large, -large, large**0.5, 1 / large, -1 / large],
+    }
+    rules = [f"{q.bits}-bit numbers"] + ([f"results below {q.chip.zero_below:g} become 0"] if q.chip.zero_below else [])
+    about = {"rules": rules, "error allowed": q.error}
+    start, best = time.time(), None
+    for i, (kind, numbers) in enumerate(special.items(), 1):
         for _ in range(tries):
-            given = draw(random, q["inputs"], special)
-            found = breaks(q, given)
-            allowed += found is not None
-            size = sum(np.size(x) for x in given.values())
-            if isinstance(found, tuple) and (smallest is None or size < smallest[0]):
-                smallest = size, given
-        if smallest:
-            given = simpler(q, smallest[1])
-            a, b = breaks(q, given)
-            show = {k: np.asarray(v).tolist() for k, v in given.items()}
-            return {"verdict": "broken", "with": kind, "input": show,
-                    "before": np.asarray(a).tolist(), "after": np.asarray(b).tolist()}  # fmt: skip
-    if not allowed:
-        return {"verdict": "error", "problem": "`allowed` said no to every input we tried"}
-    return {"verdict": "nothing found", "inputs tried": allowed}
+            if time.time() > start + seconds * i / 3:
+                break
+            given = q.draw(random, numbers)
+            found = q.look(given)
+            tried += found is not None
+            if found:  # best is an example where the old version was right, then a small one
+                rank = found["too"], i, sum(x.size for x in given.values())
+                if best is None or rank < best[0]:
+                    best = rank, given, kind
+        if best and not best[0][0]:
+            break
+    if best:
+        (too, *_), given, kind = best
+        if not too:
+            given = q.simpler(given, time.time() + 5)
+        found = q.look(given)
+        return {"verdict": "wrong before too" if too else "broken", "with": kind,
+                "input": {k: show(v) for k, v in given.items()}, "right": show(found["right"]),
+                "after": show(found["after"]), "before": show(found["before"]), "off by": found["off"]} | about  # fmt: skip
+    if not tried:
+        return {"verdict": "error", "problem": "`applies` said no to every input we tried"}
+    return {"verdict": "nothing found", "inputs": tried} | about
+
+
+def limit_memory():
+    """A question can't take more than 2 GB from the computer."""
+    if os.name != "nt":
+        import resource
+
+        return resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+    import ctypes
+
+    windows = ctypes.WinDLL("kernel32", use_last_error=True)
+    windows.CreateJobObjectW.restype = windows.GetCurrentProcess.restype = ctypes.c_void_p
+    job, limits = windows.CreateJobObjectW(None, None), bytearray(144)
+    limits[16:20] = (0x100).to_bytes(4, "little")  # the limit is on this process's memory
+    limits[112:120] = MEMORY.to_bytes(8, "little")
+    limits = (ctypes.c_char * 144).from_buffer(limits)
+    worked = windows.SetInformationJobObject(ctypes.c_void_p(job), 9, limits, 144)
+    if not worked or not windows.AssignProcessToJobObject(ctypes.c_void_p(job), ctypes.c_void_p(windows.GetCurrentProcess())):
+        raise OSError("can't limit the memory")
 
 
 def answer(text, queue):
     try:
+        limit_memory()
         queue.put(search(text))
-    except Exception as error:  # the question's own mistake, which its writer has to see
+    except (Exception, MemoryError) as error:  # the question's own mistake, which its writer has to see
         queue.put({"verdict": "error", "problem": f"{type(error).__name__}: {error}"})
 
 
@@ -155,6 +309,21 @@ def ask(text, seconds=60):
         worker.kill()
 
 
+def in_words(x):
+    if x["verdict"] == "error":
+        return f"The question doesn't work yet. {x['problem']}"
+    rules = f"Rules used: {', '.join(x['rules'])}. An answer may be off by {x['error allowed']:g} of the largest one."
+    if x["verdict"] == "nothing found":
+        return f"NOTHING FOUND in {x['inputs']} inputs. That's no proof.\n{rules}"
+    first = "BROKEN" if x["verdict"] == "broken" else "WRONG, BUT NO WORSE THAN BEFORE"
+    lines = [f"{first}, with {x['with']}:", *(f"  {k} = {v}" for k, v in x["input"].items())]
+    lines += [f"  right answer:         {x['right']}", f"  after, on the chip:   {x['after']}",
+              f"  before, on the chip:  {x['before']}"]  # fmt: skip
+    if x["verdict"] != "broken":
+        lines.append("On every example we found, the old version is about as wrong on the chip.")
+    return "\n".join([*lines, rules])
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
@@ -162,18 +331,7 @@ def main():
     parser.add_argument("--json", action="store_true")
     options = parser.parse_args()
     found = ask(Path(options.question).read_text(encoding="utf-8"))
-    if options.json:
-        print(json.dumps(found))
-    elif found["verdict"] == "broken":
-        print(f"BROKEN, with {found['with']}:")
-        print(*(f"  {k} = {v}" for k, v in found["input"].items()), sep="\n")
-        print(f"  before: {found['before']}\n  after:  {found['after']}")
-        if found["with"].startswith("very"):
-            print("Only rounding or overflow may be to blame. Look at the example before you give up the idea.")
-    elif found["verdict"] == "error":
-        print(f"The question doesn't work yet. {found['problem']}")
-    else:
-        print(f"Nothing found in {found['inputs tried']} inputs. That's no proof: it's a question for Lean.")
+    print(json.dumps(found) if options.json else in_words(found))
     raise SystemExit(2 if found["verdict"] == "error" else 0)
 
 

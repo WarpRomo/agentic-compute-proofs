@@ -1,3 +1,4 @@
+bits = 64
 inputs = {"score": ("n",), "hidden": ("n", bool)}
 
 

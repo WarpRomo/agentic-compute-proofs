@@ -1,7 +1,8 @@
+bits = 64
 inputs = {"score": ("n",), "hidden": ("n", bool), "value": ("n",), "shift": (), "scale": ()}
 
 
-def allowed(score, hidden, value, shift, scale):
+def applies(score, hidden, value, shift, scale):
     return 0 < scale < inf and isfinite(shift) and all(isfinite(value))
 
 

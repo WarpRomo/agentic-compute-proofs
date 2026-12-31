@@ -43,7 +43,9 @@ To look for a counterexample first, write what is calculated before and after as
 python tools/search.py tests/questions/skip_masked_unchecked.py
 ```
 
-It tries thousands of small inputs with zeros, infinity, NaN and very large numbers. If it finds nothing, that isn't a proof. It needs NumPy.
+It tries thousands of inputs with zeros, infinity, NaN and very large numbers, in the chip's own number type. A question can add a chip's rule, such as "results below 2^-14 become 0". It says if the old version was just as wrong. If it finds nothing, that isn't a proof. It needs NumPy.
+
+This is a simple picture of a chip: every result of a NumPy operation is rounded, but real chips may keep more digits inside a sum.
 
 To check one answer without the loop:
 

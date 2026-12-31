@@ -14,14 +14,21 @@ SETTLED = {  # what Lean said about the claim with the same name
     "skip_masked_unchecked": "broken",
     "skip_masked_max_right": "broken",
 }
-PLAIN = "inputs = {'x': ('n',)}\ndef before(x): return x\n"
+IN_16_BITS = {
+    "npu_softmax": "wrong before too",  # the NPU drops small weights, and `after` is the same program
+    "softmax_no_maximum": "broken",
+    "add_in_another_order": "wrong before too",  # both overflow. Rounding alone isn't blamed
+    "add_in_another_order_small": "nothing found",
+}
+PLAIN = "bits = 16\ninputs = {'x': ('n',)}\ndef before(x): return x\n"
 REFUSED = {
     "import os\n" + PLAIN + "def after(x): return x": "can't use import",
     PLAIN + "def after(x): return x.__class__": "can't use .__class__",
     PLAIN + "def after(x): return open('a')": "NameError",
     PLAIN + "def after(x): return np.load('a')": "can't use .load",
+    PLAIN + "def after(x): return zeros(10**9)": "emoryError",
     PLAIN: "has no `after`",
-    PLAIN + "def after(x): return x\ndef allowed(x): return False": "said no to every input",
+    PLAIN + "def after(x): return x\ndef applies(x): return False": "said no to every input",
 }
 
 
@@ -30,6 +37,12 @@ def test_settled():
     with ThreadPoolExecutor(2) as pool:
         for name, found in zip(SETTLED, pool.map(ask, texts)):
             assert found["verdict"] == SETTLED[name], (name, found)
+
+
+def test_16_bits():
+    for name, verdict in IN_16_BITS.items():
+        found = ask((HERE / f"questions/{name}.py").read_text(encoding="utf-8"))
+        assert found["verdict"] == verdict, (name, found)
 
 
 def test_refused():
@@ -45,6 +58,7 @@ def test_never_ends():
 
 if __name__ == "__main__":
     test_settled()
+    test_16_bits()
     test_refused()
     test_never_ends()
     print("The search agrees with Lean on four settled claims, and refuses what it should.")

@@ -6,5 +6,5 @@ assumes = [
     "The chip follows the rules: nothing is below minus infinity, and comparing with NaN gives false.",
     "The keys that stay are looked at in the same order as before.",
 ]
-not_covered = "The code of the pass, that the chip follows the rules, and which side the generated code puts the running maximum on."
+not_covered = "The code of the pass, and that the chip follows the rules. In the code tinygrad made for causal attention over 512 tokens on an Intel GPU, the running maximum is on the left (read by agentic-attention, in one kernel). That code first takes the maximum of four numbers, and joins two running maximums at the end. The claim is about one running maximum over single numbers."
 from = "agentic-attention, passes/skip_masked.py"
