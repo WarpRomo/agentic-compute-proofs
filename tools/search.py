@@ -41,6 +41,9 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check  # noqa: E402
+
 WORDS = """abs all any arange argmax argsort array ceil clip concatenate cos cumsum diag dot einsum empty_like exp
     exp2 eye floor full full_like isfinite isinf isnan log log2 logical_and logical_not logical_or matmul max
     maximum mean min minimum ones ones_like outer pad prod repeat reshape sign sin sqrt square stack sum tanh tile tril
@@ -437,7 +440,8 @@ def main():
     parser.add_argument("question")
     parser.add_argument("--json", action="store_true")
     options = parser.parse_args()
-    found = ask(Path(options.question).read_text(encoding="utf-8"))
+    with check.quiet():
+        found = ask(Path(options.question).read_text(encoding="utf-8"))
     print(json.dumps(found) if options.json else in_words(found))
     raise SystemExit(2 if found["verdict"] == "error" else 0)
 

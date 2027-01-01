@@ -104,11 +104,13 @@ def ask(args):
     run, text = WORK / args.name, Path(args.question).read_text(encoding="utf-8")
     if run.exists():
         raise SystemExit(f"{args.name} exists already. Choose another name.")
-    found = search.ask(text)
+    with check.quiet():
+        found = search.ask(text)
     print(search.in_words(found))
     if found["verdict"] in ("broken", "error"):
         return
-    made = translate.claim_for(text, args.within)
+    with check.quiet():
+        made = translate.claim_for(text, args.within)
     if "problem" in made:
         raise SystemExit(f"NOT SETTLED. There is no claim for Lean: {made['problem']}")
     (run / "claim").mkdir(parents=True)
@@ -247,7 +249,7 @@ def finish(args):
 
 def calls(log):
     """(tool calls, tokens) in Claude Code's log of an agent. Text counts once per message."""
-    used, seen = [], {}
+    used, seen, counted = [], {}, set()  # the log can repeat a message
     for line in Path(log).read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             message = json.loads(line).get("message") or {}
@@ -257,7 +259,8 @@ def calls(log):
             continue
         seen[message.get("id")] = message.get("usage") or {}
         for part in message.get("content") or []:
-            if isinstance(part, dict) and part.get("type") == "tool_use":
+            if isinstance(part, dict) and part.get("type") == "tool_use" and part.get("id") not in counted:
+                counted.add(part.get("id"))
                 used.append((part["name"], json.dumps(part["input"], ensure_ascii=False)))
 
     def total(*names):

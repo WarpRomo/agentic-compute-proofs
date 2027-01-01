@@ -76,7 +76,9 @@ python tools/check.py example/Claim.lean example/Proof.lean
 The checker refuses gaps (`sorry`), new axioms, a changed claim, `native_decide`, and commands that run code. Lean's separate
 checker has to agree too. It isn't a sandbox, so run agents' files where they can do no harm.
 
-If Lean isn't on your PATH, put `PATH=folder/with/lake` in a file called `local.env`.
+If Lean isn't on your PATH, put `PATH=folder/with/lake` in a file called `local.env`. If
+other programs on the computer are timed, `PROOFS_WAIT=command` there makes Lean wait for its turn, see `quiet` in
+[check.py](../tools/check.py). `PROOFS_WAIT_LONG` is for jobs that need more than 75 seconds.
 
 ## What isn't public
 
@@ -98,4 +100,5 @@ python tests/test_rounding.py  # random kernels never go past their proved limit
 python tests/test_translate.py # the translation into Lean agrees with Python, and mistakes in it are noticed
 python tests/test_ask.py       # a question becomes a claim, and an easier claim isn't accepted
 python tests/test_search.py    # the search agrees with Lean on four settled claims
+python tests/test_turns.py     # jobs wait for their turn, and a short turn ends when it should
 ```

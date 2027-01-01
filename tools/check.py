@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -59,9 +60,53 @@ UNFINISHED = r"\b(axiom|sorry|admit)\b|\#\w+"
 SOLUTIONS = "ComputeProofs"  # finished proofs. Agents only get them when they are given on purpose
 
 
+class TurnOver(SystemExit):
+    """A job was too long for a short turn."""
+
+
+TURN = 75  # seconds that a short job may take, if others on this computer are waiting for their turn
+turn = {"ends": None}  # when our turn is over, while we have one
+
+
 @contextlib.contextmanager
-def alone():
+def quiet(long=False):
+    """Wait until nothing else on this computer is being timed, if PROOFS_WAIT in local.env says how. That's a command that prints
+    a line when it's our turn, keeps the turn until its input ends, and gives up after a while. A turn is short: what isn't done
+    after TURN seconds is stopped. PROOFS_WAIT_LONG is the same for long jobs, without that limit."""
+    command = os.environ.get("PROOFS_WAIT_LONG" if long else "PROOFS_WAIT")
+    if not command or turn["ends"]:
+        yield
+        return
+    with subprocess.Popen(shlex.split(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE) as waiting:
+        if not waiting.stdout.readline().strip():
+            raise SystemExit("The computer is busy with a timing. Nothing was run or counted. Run the same command again.")
+        turn["ends"] = time.time() + (float("inf") if long else TURN)
+        try:
+            yield
+        finally:
+            turn["ends"] = None
+            waiting.stdin.close()
+
+
+@contextlib.contextmanager
+def alone(long=False):
     """One Lean at a time: each can need several GB of memory."""
+    with quiet(long), only_lean():
+        yield
+
+
+def in_turn(work):
+    """Do this in a short turn. If that isn't enough, start again in a long one."""
+    try:
+        with alone():
+            return work()
+    except TurnOver:
+        with alone(long=True):
+            return work()
+
+
+@contextlib.contextmanager
+def only_lean():
     path = Path(tempfile.gettempdir()) / "agentic-compute-proofs.lock"
     with open(path, "a+") as file:
         while True:
@@ -83,6 +128,8 @@ def alone():
 
 def run(*words, folder=HOME, seconds=900, **more):
     env = {"LEAN_NUM_THREADS": "1"} | os.environ | more
+    left = max(1, turn["ends"] - time.time()) if turn["ends"] else float("inf")
+    seconds, limited = min(seconds, left), left < seconds
     words = shutil.which(words[0], path=env["PATH"]) or words[0], *words[1:]
     gently = {"creationflags": 0x4000} if os.name == "nt" else {}  # let everything else go first
     try:
@@ -91,6 +138,8 @@ def run(*words, folder=HOME, seconds=900, **more):
             errors="replace", timeout=seconds, **gently,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
+        if limited:
+            raise TurnOver(f"This took longer than a short turn on this computer, {TURN} seconds. Try something smaller.") from None
         return False, f"stopped after {seconds} seconds"
     lines = (done.stdout + done.stderr).splitlines()
     return done.returncode == 0, "\n".join(x for x in lines if "consider adding `module`" not in x)
@@ -204,27 +253,31 @@ def check_answer(claim, answer, seconds=300, library=False):
         return no(problem)
     says_no = re.search(r"\btheorem\s+broken\b", plain(text))
     theorem = "broken=not:Claim" if says_no else "proof=Claim"
-    with tempfile.TemporaryDirectory() as folder, alone():
-        folder, (lean, path) = Path(folder), lean_home()
-        shutil.copy(claim, folder / "Claim.lean")
-        shutil.copy(answer, folder / "Proof.lean")
-        problem, _ = compile_files(folder, ["Claim"], seconds, lean, path)
-        if problem:
-            raise SystemExit(f"The claim itself is wrong, which isn't the answer's fault. {problem}")
-        before = hashlib.sha256((folder / "Claim.olean").read_bytes()).digest()
-        problem, _ = compile_files(folder, ["Proof"], seconds, lean, path)
-        if problem:
-            return no(problem)
-        if hashlib.sha256((folder / "Claim.olean").read_bytes()).digest() != before:
-            return no("the claim changed while the proof was checked")
-        env = {"LEAN_PATH": path + os.pathsep + str(folder)}
-        (found,) = inspect("Proof", theorem, **env)
-        if problem := wrong(found):
-            return no(problem)
-        worked, said = run(str(lean / "leanchecker"), "Claim", "Proof", folder=folder, **env)
-        if not worked:
-            return no(f"Lean's separate checker disagrees:\n{said.strip()}")
-    return {"verdict": "broken" if says_no else "proved", "problem": None, "axioms": found["axioms"]}
+
+    def work():
+        with tempfile.TemporaryDirectory() as folder:
+            folder, (lean, path) = Path(folder), lean_home()
+            shutil.copy(claim, folder / "Claim.lean")
+            shutil.copy(answer, folder / "Proof.lean")
+            problem, _ = compile_files(folder, ["Claim"], seconds, lean, path)
+            if problem:
+                raise SystemExit(f"The claim itself is wrong, which isn't the answer's fault. {problem}")
+            before = hashlib.sha256((folder / "Claim.olean").read_bytes()).digest()
+            problem, _ = compile_files(folder, ["Proof"], seconds, lean, path)
+            if problem:
+                return no(problem)
+            if hashlib.sha256((folder / "Claim.olean").read_bytes()).digest() != before:
+                return no("the claim changed while the proof was checked")
+            env = {"LEAN_PATH": path + os.pathsep + str(folder)}
+            (found,) = inspect("Proof", theorem, **env)
+            if problem := wrong(found):
+                return no(problem)
+            worked, said = run(str(lean / "leanchecker"), "Claim", "Proof", folder=folder, **env)
+            if not worked:
+                return no(f"Lean's separate checker disagrees:\n{said.strip()}")
+        return {"verdict": "broken" if says_no else "proved", "problem": None, "axioms": found["axioms"]}
+
+    return in_turn(work)
 
 
 def about(claim):

@@ -686,8 +686,7 @@ def answer(path, seconds=3, quick=False):
         return found | {"verdict": "broken", "example": example}
     if quick:
         return found | {"verdict": "not settled", "why": "Lean wasn't asked"}
-    with check.alone():
-        found |= prove(q)
+    found |= check.in_turn(lambda: prove(q))
     if "limit" not in found:
         why = f"no limit: `{found['stopped at']}` may be too large for the chip's numbers, divide by something near 0, or the like"
         return found | {"verdict": "not settled", "why": why}
