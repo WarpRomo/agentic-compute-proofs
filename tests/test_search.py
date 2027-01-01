@@ -1,5 +1,6 @@
 """The search has to agree with what Lean settled, and refuse questions that do more than calculate."""
 
+import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -45,6 +46,13 @@ def test_16_bits():
         assert found["verdict"] == verdict, (name, found)
 
 
+def test_example():
+    """A program can read the example: plain JSON, every number in full, and infinity as a word."""
+    found = ask(PLAIN + "def after(x): return x * 60000 / 60000")
+    example = json.loads(json.dumps(found["example"], allow_nan=False))
+    assert found["verdict"] == "broken" and example["inputs"]["x"] and "inf" in str(example["after"]), found
+
+
 def test_refused():
     for text, why in REFUSED.items():
         found = ask(text)
@@ -59,6 +67,7 @@ def test_never_ends():
 if __name__ == "__main__":
     test_settled()
     test_16_bits()
+    test_example()
     test_refused()
     test_never_ends()
     print("The search agrees with Lean on four settled claims, and refuses what it should.")

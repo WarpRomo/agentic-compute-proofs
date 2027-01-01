@@ -239,6 +239,21 @@ def show(x):
     return x.tolist() if x.size <= 50 else f"{x.size} numbers from {x.min():.4g} to {x.max():.4g}"
 
 
+def in_full(x):
+    """Every number as it is, for a program. JSON has no infinity or NaN, so those are words."""
+    if isinstance(x, list):
+        return [in_full(y) for y in x]
+    return x if not isinstance(x, float) or np.isfinite(x) else str(x)
+
+
+def example(q, given):
+    """An input with what comes out, so that another program can run it, on the real chip for instance."""
+    found = {"right": (q.exact, "before"), "before": (q.real, "before"), "after": (q.real, "after")}
+    sizes = {name: n for k, v in given.items() for name, n in zip(q.inputs[k], v.shape) if isinstance(name, str)}
+    out = {k: in_full(q.calculate(*how, given).tolist()) for k, how in found.items()}
+    return {"sizes": sizes, "inputs": {k: in_full(v.tolist()) for k, v in given.items()}} | out
+
+
 def search(text, seconds=30, tries=3000):
     q, random, tried = load(text), np.random.default_rng(0), 0
     large = LARGE[q.bits]
@@ -270,7 +285,8 @@ def search(text, seconds=30, tries=3000):
         found = q.look(given)
         return {"verdict": "wrong before too" if too else "broken", "with": kind,
                 "input": {k: show(v) for k, v in given.items()}, "right": show(found["right"]),
-                "after": show(found["after"]), "before": show(found["before"]), "off by": found["off"]} | about  # fmt: skip
+                "after": show(found["after"]), "before": show(found["before"]), "off by": found["off"],
+                "example": example(q, given)} | about  # fmt: skip
     if not tried:
         return {"verdict": "error", "problem": "`applies` said no to every input we tried"}
     return {"verdict": "nothing found", "inputs": tried} | about
