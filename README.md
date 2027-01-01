@@ -17,8 +17,9 @@ flowchart TB
     class A,P ours
 ```
 
-**Solid lines work today. Dashed lines don't run on their own yet:** we still carry questions and answers by hand, and no
-agent has asked one in the middle of its own work. [Lean](https://lean-lang.org) is a language in which a computer checks
+**Solid lines work today. Dashed lines only work in part:** in one of our projects, an agent has now asked its first question in
+the middle of its own work. We don't know yet whether it acted on the answer. A script, not in this repo yet, picks such questions
+up and answers what the quick search or the rounding check can settle. We still hand the rest to a proving agent ourselves. [Lean](https://lean-lang.org) is a language in which a computer checks
 every step of a proof.
 
 ## Why not just test?
@@ -107,7 +108,7 @@ usually much smaller. They hold for a chip that rounds as described, so that has
 | **Works** | [A proved limit on rounding errors](tools/rounding.py) for small kernels |
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
-| **Next** | An agent asks during its own work, and acts on the answer |
+| **Started** | An agent asks during its own work. Whether it acts on the answer comes next |
 | **First step** | [Checking a real pass](bridge/check.py) against proved rules: three passes so far |
 | **Not yet** | What tinygrad does after a pass, or the finished code of a kernel |
 
