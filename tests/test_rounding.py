@@ -101,7 +101,7 @@ def kernel(draw, deep):
 
 def test_random_kernels(count=300):
     """All in one Lean file, as this only needs the limits."""
-    draw, asked, lines = random.Random(5), [], ["import Model.Rounding", "open ComputeProofs Rounding Program"]
+    draw, asked, lines = random.Random(5), [], ["import Model.RoundedKernels", "open ComputeProofs Rounding Program"]
     for i in range(count):
         flush = "zero_below = 2**-14\n" if i % 2 else ""
         text = (f'bits, sums = 16, {draw.choice([16, 32])}\n{flush}loops = {{"n": 5, "m": 20}}\n'
