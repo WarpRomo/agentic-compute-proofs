@@ -89,12 +89,13 @@ minute. A new kernel needs no new proof. [The attention kernel as a question](te
 | Kernel, in 16-bit numbers | Proved: never off by more than | Worst we found |
 |---|---|---|
 | Attention with up to 1,024 keys, 64 numbers each, inputs from -1 to 1 | 5.3% | 0.11% |
-| Softmax (turns scores into weights) with 128 keys, scores up to 8 | 1.9% | 0.11% |
+| Softmax attention (turns scores into weights) with up to 128 keys, scores from -8 to 8, values from -1 to 1 | 1.9% | 0.11% |
 | The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.4% |
-| The size of a row, sqrt(mean(x²)), with numbers up to 1,000 | **Broken:** x² gets too large | infinitely far |
-| The same with numbers up to 40,000, divided by the largest first | 0.26% | 0.11% |
+| The size of a row of 128 numbers, sqrt(mean(x²)), numbers from -1,000 to 1,000 | **Broken:** x² gets too large | infinitely far |
+| The same from -40,000 to 40,000, divided by the largest first | 0.26% | 0.11% |
 
-Percentages are of the largest possible value, or of the result in the last row. [How it works](EXPLAINED.md#6-how-far-off-can-rounding-make-a-kernel)
+The limits hold for these inputs, on a chip that rounds as the question says and adds up in 32 bits. Percentages are of the largest
+possible value, or of the result in the last row. [How it works](EXPLAINED.md#6-how-far-off-can-rounding-make-a-kernel)
 
 ## Try it
 
