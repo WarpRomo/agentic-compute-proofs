@@ -20,6 +20,7 @@ Words that do that are refused, but run agents' files where they can do no harm.
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -95,8 +96,17 @@ def run(*words, folder=HOME, seconds=900, **more):
     return done.returncode == 0, "\n".join(x for x in lines if "consider adding `module`" not in x)
 
 
+@functools.cache
 def lean_home():
-    """(folder with Lean's programs, where Lean finds this project and Mathlib)"""
+    """(folder with Lean's programs, where Lean finds this project and Mathlib). Builds our definitions first, if they aren't yet."""
+    built = HOME / ".lake/build/lib/lean"
+    for x in (HOME / "Model.lean", *(HOME / "Model").glob("*.lean")):
+        made = built / x.relative_to(HOME).with_suffix(".olean")
+        if not made.exists() or made.stat().st_mtime < x.stat().st_mtime:
+            worked, said = run("lake", "build", "Model", seconds=3600)
+            if not worked:
+                raise SystemExit(said)
+            break
     ask = "import os; print(os.environ['LEAN_SYSROOT']); print(os.environ['LEAN_PATH'])"
     worked, said = run("lake", "env", sys.executable, "-c", ask)
     if not worked:
