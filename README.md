@@ -19,8 +19,10 @@ flowchart TB
 
 **Solid lines work today. Dashed lines only work in part.** In one round, an agent in another project of ours changed its compiler
 pass twice because of the answers, and its final version was accepted. Both answers came from searching with simulated 16-bit
-numbers. When the two examples ran on the real chip afterwards, neither went wrong there, so our simulation
-differs from that chip, and we are finding out how. We don't know what the agent would have done without the answers, and we still did part of the search by hand.
+numbers. When the two examples ran on the real chip afterwards, neither went wrong there. For the first, that's because the
+chip stops at its largest number instead of giving infinity. For the second, the likely reason is that the question described a
+matrix multiply as separate steps. The search now has a rule for the first, and checks for the second. We don't know
+what the agent would have done without the answers, and we still did part of the search by hand.
 [Lean](https://lean-lang.org) is a language in which a computer checks
 every step of a proof.
 

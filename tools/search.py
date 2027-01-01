@@ -7,6 +7,8 @@ without an import.
 
     bits = 16              # the chip's numbers: 16, 32 or 64
     zero_below = 2**-14    # a rule of the chip: smaller results become 0. May be left out
+    stops_at_largest = True    # a rule of the chip: results that get too large become its largest number, not
+                               # infinity. May be left out
     error = 0.01           # how far off an answer may be, compared with the largest one. May be left out
     sizes = {"n": 2048}    # the largest size to try. Without it, 4
     inputs = {"score": ("n",), "hidden": ("n", bool), "scale": ()}    # sizes, and bool or int if not a number
@@ -17,6 +19,9 @@ without an import.
 
 The right answer is `before` in 64 bits. `after` runs with the chip's numbers and rules. An error that
 rounding the inputs would cause too isn't blamed on it.
+
+`sum(a * b)` rounds every product, and `a @ b` only the finished sum. That can decide whether an idea breaks, so
+write what the program really does. A question with `sum(a * b)` is tried both ways, and the answer says if they differ.
 
 "Broken" means there is an input where `after` is wrong and `before` isn't, on the chip. "Wrong before too"
 means that `before` was about as wrong wherever `after` was. Finding none is no proof: that's a question for Lean.
@@ -50,12 +55,13 @@ MEMORY = 2 * 1024**3
 class Chip(np.ndarray):
     """A table of a chip's numbers. Every result is rounded to its type, and may be turned into 0."""
 
-    kind, zero_below = np.float64, 0.0
+    kind, zero_below, stops = np.float64, 0.0, False
 
     def __array_ufunc__(self, ufunc, method, *given, out=None, **more):
         given = [self.plain(x) for x in given]
         with np.errstate(all="ignore"):
             found = getattr(ufunc, method)(*given, **more)
+        found = self.stopped(found, getattr(ufunc, method), given, {k: v for k, v in more.items() if k != "dtype"})
         if out:
             out[0].view(np.ndarray)[...] = self.plain(self.make(found))
             return out[0]
@@ -79,6 +85,26 @@ class Chip(np.ndarray):
                 x = np.where(np.abs(x) < cls.zero_below, np.copysign(cls.kind(0), x), x)
         return x.view(cls)
 
+    @classmethod
+    def stopped(cls, found, f, given, more):
+        """Some chips turn a result that gets too large into their largest number. Infinity from the inputs stays."""
+        if not cls.stops or not isinstance(found, (np.ndarray, np.generic)) or found.dtype.kind != "f":
+            return found
+        with np.errstate(all="ignore"):
+            found = np.asarray(found).view(np.ndarray)
+            if np.isfinite(found.astype(cls.kind)).all():
+                return found
+            exact = np.asarray(f(*map(cls.in_64_bits, given), **{k: cls.in_64_bits(v) for k, v in more.items()}))
+            most = np.finfo(cls.kind).max
+            return np.where(np.isfinite(exact), np.clip(found, -most, most), found)
+
+    @classmethod
+    def in_64_bits(cls, x):
+        if isinstance(x, (list, tuple)):
+            return type(x)(map(cls.in_64_bits, x))
+        x = cls.plain(x)
+        return x.astype(np.float64) if isinstance(x, np.ndarray) and x.dtype.kind == "f" else x
+
     def __getitem__(self, at):
         return self.make(super().__getitem__(at))
 
@@ -92,21 +118,51 @@ def on(chip, code):
     def wrap(f):
         @functools.wraps(f)
         def g(*a, **k):
-            return chip.make(f(*a, **k))
+            with np.errstate(all="ignore"):
+                return chip.make(chip.stopped(f(*a, **k), f, a, k))
 
         return g
 
     names = {x: wrap(getattr(np, x)) for x in WORDS} | {"inf": np.inf, "nan": np.nan}
+    names["sum_of_products"] = wrap(sum_of_products)
     names |= {"np": types.SimpleNamespace(**names), "__builtins__": PYTHON}
     exec(code, names)  # noqa: S102
     return names
 
 
+class Joined(ast.NodeTransformer):
+    """Turns every sum(a * b) into one step that only rounds the finished sum, like a matrix multiply."""
+
+    found = False
+
+    def visit_Call(self, x):
+        self.generic_visit(x)
+        if isinstance(x.func, ast.Name) and x.func.id == "sum" and x.args:
+            if isinstance(x.args[0], ast.BinOp) and isinstance(x.args[0].op, ast.Mult):
+                self.found, x.func.id = True, "sum_of_products"
+                x.args[:1] = [x.args[0].left, x.args[0].right]
+        return x
+
+
+def sum_of_products(a, b, *more, **named):
+    return np.sum(np.multiply(Chip.in_64_bits(a), Chip.in_64_bits(b)), *more, **named)
+
+
+def joined(text):
+    """The same question with its sums of products joined, or None if it has none."""
+    change = Joined()
+    tree = change.visit(read(text))
+    return ast.unparse(tree) if change.found else None
+
+
+def read(text):
+    block = re.search(r"```python\n(.*?)```", text, re.DOTALL)
+    return ast.parse(block.group(1) if block else text)
+
+
 def only_calculates(text):
     """The question as compiled code. Only plain calculating is allowed, since an agent wrote this."""
-    if block := re.search(r"```python\n(.*?)```", text, re.DOTALL):
-        text = block.group(1)
-    tree = ast.parse(text)
+    tree = read(text)
     for x in ast.walk(tree):
         if isinstance(x, (ast.Import, ast.ImportFrom, ast.Global, ast.ClassDef, ast.With, ast.Try)):
             raise ValueError(f"line {x.lineno}: a question can't use {type(x).__name__.lower()}")
@@ -127,7 +183,8 @@ def load(text):
     if names["bits"] not in ERROR:
         raise ValueError("`bits` has to be 16, 32 or 64")
     kind = {16: np.float16, 32: np.float32, 64: np.float64}[names["bits"]]
-    chip = type("Real", (Chip,), {"kind": kind, "zero_below": float(names.get("zero_below", 0))})
+    chip = type("Real", (Chip,), {"kind": kind, "zero_below": float(names.get("zero_below", 0)),
+                                  "stops": bool(names.get("stops_at_largest", False))})  # fmt: skip
     return Question(names, on(chip, code), exact, chip)
 
 
@@ -263,6 +320,7 @@ def search(text, seconds=30, tries=3000):
         "very large or tiny numbers": [large, -large, large**0.5, 1 / large, -1 / large],
     }
     rules = [f"{q.bits}-bit numbers"] + ([f"results below {q.chip.zero_below:g} become 0"] if q.chip.zero_below else [])
+    rules += [f"results that get too large become {np.finfo(q.chip.kind).max:.6g}"] if q.chip.stops else []
     about = {"rules": rules, "error allowed": q.error}
     start, best = time.time(), None
     for i, (kind, numbers) in enumerate(special.items(), 1):
@@ -311,10 +369,19 @@ def limit_memory():
         raise OSError("can't limit the memory")
 
 
+def both_ways(text):
+    """The answer to the question as it's written, and what changes if its sums of products are matrix multiplies."""
+    other = joined(text)
+    found = search(text, 20 if other else 30)
+    if other and found["verdict"] != "error":
+        found["as a matrix multiply"] = search(other, 20)["verdict"]
+    return found
+
+
 def answer(text, queue):
     try:
         limit_memory()
-        queue.put(search(text))
+        queue.put(both_ways(text))
     except (Exception, MemoryError) as error:  # the question's own mistake, which its writer has to see
         queue.put({"verdict": "error", "problem": f"{type(error).__name__}: {error}"})
 
@@ -332,10 +399,20 @@ def ask(text, seconds=60):
         worker.kill()
 
 
+def differs(x):
+    other = x.get("as a matrix multiply", x["verdict"])
+    if (other == "broken") == (x["verdict"] == "broken"):
+        return ""
+    said = "it breaks" if other == "broken" else "we found no input where only the new version is wrong"
+    return f"The answer depends on how sum(a * b) is done. If it's one matrix multiply, a @ b, {said}."
+
+
 def in_words(x):
     if x["verdict"] == "error":
         return f"The question doesn't work yet. {x['problem']}"
     rules = f"Rules used: {', '.join(x['rules'])}. An answer may be off by {x['error allowed']:g} of the largest one."
+    if other := differs(x):
+        rules += "\n" + other
     if x["verdict"] == "nothing found":
         return f"NOTHING FOUND in {x['inputs']} inputs. That's no proof.\n{rules}"
     first = "BROKEN" if x["verdict"] == "broken" else "WRONG, BUT NO WORSE THAN BEFORE"

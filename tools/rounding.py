@@ -6,6 +6,7 @@ A question is a small Python file, or a .md file with one ```python block:
 
     bits = 16                # the chip's numbers, 16 or 32
     zero_below = 2**-14      # a rule of the chip: smaller results become 0. May be left out
+    stops_at_largest = True  # a rule of the chip: too large becomes the largest number, not infinity. May be left out
     sums = 32                # numbers that the chip adds up in. Without it, the same as bits
     exp_error = 2**-9        # how far off exp can be, as a part of the result. Without it, like other steps
     loops = {"key": 128}     # the most steps of each loop
@@ -54,12 +55,12 @@ WORK = Path(os.environ.get("PROOFS_WORK", check.HOME / "work")) / "rounding-rule
 class Rule:
     """How one kind of step rounds: the same as `Rule` in Model/Rounding.lean."""
 
-    def __init__(self, bits, zero_below=0, error=None, name=None):
+    def __init__(self, bits, zero_below=0, error=None, name=None, stops=False):
         self.kind, self.zero_below, self.error = KINDS[bits], zero_below, error
         part, tiny, most = {16: (11, 25, 65504), 32: (24, 126, 2**127)}[bits]
         self.part = max(Fraction(1, 2**part), Fraction(error or 0))
         self.tiny, self.most = max(Fraction(1, 2**tiny), Fraction(zero_below)), most
-        self.name = name
+        self.name, self.stops = name, stops  # the proof doesn't need `stops`: a limit says that nothing gets too large
 
     def lean(self):
         return f"⟨{lean(self.part)}, {lean(self.tiny)}, {lean(self.most)}⟩"
@@ -67,7 +68,9 @@ class Rule:
     def store(self, x):
         """What a chip like this stores for x, which is in 64 bits. An `error` that exp may have isn't imitated."""
         with np.errstate(all="ignore"):
-            x = np.asarray(x).astype(self.kind).astype(np.float64)
+            x, whole = np.asarray(x).astype(self.kind).astype(np.float64), np.asarray(x)
+            if self.stops:
+                x = np.where(np.isfinite(whole), np.clip(x, -float(self.most), float(self.most)), x)
             return np.where(np.abs(x) < self.zero_below, 0.0, x)
 
 
@@ -189,9 +192,10 @@ class Question:
             raise ValueError("an input is (smallest, largest, and its loops)")
         self.loops, self.within = dict(space["loops"]), space.get("within")
         self.deep = space.get("adds", {})
-        self.plain = Rule(bits, zero, name="chip")
-        self.adding = Rule(sums, zero if sums == bits else 0, name="adding")
-        self.for_exp = Rule(bits, zero, space.get("exp_error"), name="forExp")
+        stops = bool(space.get("stops_at_largest", False))
+        self.plain = Rule(bits, zero, name="chip", stops=stops)
+        self.adding = Rule(sums, zero if sums == bits else 0, name="adding", stops=stops)
+        self.for_exp = Rule(bits, zero, space.get("exp_error"), name="forExp", stops=stops)
         self.looking = True  # for averages and the like
         self.axes, self.facts, self.exact = list(self.loops), [], set(space.get("exact", ()))  # loops that always have all steps
         self.ranges = space["inputs"]

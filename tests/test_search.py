@@ -5,9 +5,11 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
-from search import ask  # noqa: E402
+from search import ask, joined, load  # noqa: E402
 
 SETTLED = {  # what Lean said about the claim with the same name
     "skip_masked": "nothing found",
@@ -46,6 +48,37 @@ def test_16_bits():
         assert found["verdict"] == verdict, (name, found)
 
 
+STOPS = PLAIN.replace("bits = 16", "bits = 16\nstops_at_largest = True") + "def after(x): return "
+MEASURED = {  # on Intel's NPU, which gives its largest number where others give infinity
+    ("x * 2", 60000): 65504,
+    ("x * 2", -60000): -65504,
+    ("x + x", 60000): 65504,
+    ("x * 2 * 0.5", 60000): 32752,
+    ("x * 1", np.inf): np.inf,
+}
+
+
+def test_stops_at_largest():
+    for (formula, x), right in MEASURED.items():
+        q = load(STOPS + formula)
+        assert q.calculate(q.real, "after", {"x": np.float16([x])}) == right, (formula, x)
+    for formula in ("sum(x)", "x @ x", "dot(x, x)", "einsum('i,i->', x, x)"):  # only the finished sum stops
+        q = load(STOPS + formula)
+        assert q.calculate(q.real, "after", {"x": np.float16([60000, 60000])}) == 65504, formula
+    halfway = "x * 2 * 0.5"  # looks normal and is wrong, where others give infinity
+    assert ask(STOPS + halfway)["verdict"] == "broken"
+
+
+def test_sums_of_products():
+    """-91.5 * 1024 is too large for 16 bits. By itself it stops at -65504, and in a matrix multiply it's added up first."""
+    text = STOPS.replace("x': ('n',)", "x': (), 'y': ()").replace("before(x): return x", "before(x, y): return x + y")
+    text = text.replace("after(x): return ", "after(x, y): return sum(array([x, y]) * full(2, 1024)) / 1024")
+    given = {"x": np.float16(-91.5), "y": np.float16(40)}
+    for question, right in ((text, -23.96875), (joined(text), -51.5)):
+        q = load(question)
+        assert q.calculate(q.real, "after", given) == right, question
+
+
 def test_example():
     """A program can read the example: plain JSON, every number in full, and infinity as a word."""
     found = ask(PLAIN + "def after(x): return x * 60000 / 60000")
@@ -67,6 +100,8 @@ def test_never_ends():
 if __name__ == "__main__":
     test_settled()
     test_16_bits()
+    test_stops_at_largest()
+    test_sums_of_products()
     test_example()
     test_refused()
     test_never_ends()
