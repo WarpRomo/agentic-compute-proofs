@@ -1,8 +1,11 @@
 """The loop: an agent settles a claim, Lean decides, and what was learned goes to the next agent.
 
+    python loop/loop.py ask QUESTION --name RUN    search first. If that finds nothing, translate the question into a
+                                                  claim and start on it
     python loop/loop.py start CLAIM --name RUN    make the next agent's folder and print its prompt
     python loop/loop.py close FOLDER --transcript LOG    after the agent has stopped
     python loop/loop.py report RUN                what happened, in words
+    python loop/loop.py answer RUN                the answer to a question, in words
 
     look, try and finish are for the agent.
 
@@ -23,6 +26,8 @@ from pathlib import Path
 HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOME / "tools"))
 import check  # noqa: E402
+import search  # noqa: E402
+import translate  # noqa: E402
 
 WORK = Path(os.environ.get("PROOFS_WORK", HOME / "work"))
 MATHLIB = (HOME / ".lake/packages/mathlib/Mathlib").resolve()
@@ -85,8 +90,60 @@ def compile_claim(claim):
     return folder
 
 
+ASKED = "a question"  # the claim of a run that began with `ask`. It's in the run's own folder
+
+
+def claim_in(run):
+    """The folder with the claim of this run."""
+    name = read(run / "run.json")["claim"]
+    return run / "claim" if name == ASKED else HOME / "claims" / name
+
+
+def ask(args):
+    """No person is needed here: the claim is translated from the question, and the translation is tested."""
+    run, text = WORK / args.name, Path(args.question).read_text(encoding="utf-8")
+    if run.exists():
+        raise SystemExit(f"{args.name} exists already. Choose another name.")
+    found = search.ask(text)
+    print(search.in_words(found))
+    if found["verdict"] in ("broken", "error"):
+        return
+    made = translate.claim_for(text, args.within)
+    if "problem" in made:
+        raise SystemExit(f"NOT SETTLED. There is no claim for Lean: {made['problem']}")
+    (run / "claim").mkdir(parents=True)
+    (run / "claim/Claim.lean").write_text(made["claim"], encoding="utf-8")
+    (run / "question.md").write_text(text, encoding="utf-8")
+    write(run / "search.json", {k: v for k, v in found.items() if k != "example"})
+    missed = [f"The test of the translation never got there: {x}." for x in made["missed"]]
+    about = {
+        "says": made["says"],
+        "numbers": "exact ones, with infinity, NaN and -0, by the rules of IEEE 754. Nothing is rounded",
+        "assumes": ["The two Python functions are what the real program does, before and after."],
+        "not_covered": " ".join(["Rounding, numbers that get too large or too small on the way, and the real code.", *missed]),
+        "from": f"translated from the question, and the same as its Python on {made['tested']} inputs",
+    }
+    lines = [f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in about.items()]
+    (run / "claim/claim.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    args.claim = ASKED
+    print()
+    start(args)
+    write(run / "run.json", read(run / "run.json") | {"within": args.within})
+
+
+def answer(args):
+    """The whole answer to a question: with rounding from the search, and without it from Lean."""
+    run = WORK / args.name
+    found, last = read(run / "search.json"), read(rounds(run)[-1] / "state.json")
+    verdict = last["tries"][-1] if last["tries"] else {"verdict": "not settled", "problem": "no try was made", "axioms": []}
+    print(check.in_words(run / "claim/Claim.lean", verdict))
+    if verdict["verdict"] == "broken" and not read(run / "run.json").get("within"):
+        print("\nThe two may still be close. To ask if they stay within the question's `error`, use `ask` with --within.")
+    print(f"\nWith rounding, we only searched:\n{search.in_words(found)}")
+
+
 def start(args):
-    claim, run = HOME / "claims" / args.claim, WORK / args.name
+    run = WORK / args.name
     run.mkdir(parents=True, exist_ok=True)
     settings = run / "run.json"
     if not settings.exists():
@@ -100,6 +157,7 @@ def start(args):
             raise SystemExit(f"{folder} isn't closed yet.")
         if state["verdict"] != "not settled":
             raise SystemExit(f"Settled: {state['verdict']}. See {folder / 'Proof.lean'}")
+    claim = claim_in(run)
     known = notes(run, settings["lessons"], settings.get("outline"))
     compiled = compile_claim(claim / "Claim.lean")
     folder = run / f"round{len(rounds(run)) + 1}"
@@ -164,7 +222,7 @@ def attempt(args):
         raise SystemExit(f"Already settled: {state['verdict']}. Write lessons.json and run finish.")
     if len(state["tries"]) >= run["tries"]:
         raise SystemExit("No tries left. Write lessons.json and run finish.")
-    claim = HOME / "claims" / run["claim"] / "Claim.lean"  # the original, not the agent's copy
+    claim = claim_in(folder.parent) / "Claim.lean"  # the original, not the agent's copy
     result = check.check_answer(claim, folder / "Proof.lean")
     if result["problem"]:
         result["problem"] = shorter(result["problem"])
@@ -246,7 +304,7 @@ def close(args):
 
 def report(args):
     run = WORK / args.name
-    claim = HOME / "claims" / read(run / "run.json")["claim"] / "Claim.lean"
+    claim = claim_in(run) / "Claim.lean"
     for folder in rounds(run):
         state = read(folder / "state.json")
         print(f"## {folder.name}: {state['verdict']}, {len(state['tries'])} tries, {state['looks']} looks,"
@@ -261,22 +319,26 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     commands = parser.add_subparsers(required=True)
-    add = commands.add_parser("start")
-    add.add_argument("claim")
-    add.add_argument("--name", required=True)
-    add.add_argument("--tries", type=int, default=10)
-    add.add_argument("--lessons", help="a file with lessons from other claims")
-    add.add_argument("--outline", help="a file with an outline of the proof, see loop/outline.py")
-    add.set_defaults(do=start)
+    for name, what, do in (("ask", "question", ask), ("start", "claim", start)):
+        add = commands.add_parser(name)
+        add.add_argument(what)
+        add.add_argument("--name", required=True)
+        add.add_argument("--tries", type=int, default=10)
+        add.add_argument("--lessons", help="a file with lessons from other claims")
+        add.add_argument("--outline", help="a file with an outline of the proof, see loop/outline.py")
+        add.set_defaults(do=do)
+        if name == "ask":
+            add.add_argument("--within", action="store_true", help="allow the question's `error` instead of no difference")
     for name, do in (("look", look), ("try", attempt), ("finish", finish), ("close", close)):
         add = commands.add_parser(name)
         add.add_argument("folder")
         add.set_defaults(do=do)
         if name == "close":
             add.add_argument("--transcript", help="the agent's log, to count tokens and see what it read")
-    add = commands.add_parser("report")
-    add.add_argument("name")
-    add.set_defaults(do=report)
+    for name, do in (("report", report), ("answer", answer)):
+        add = commands.add_parser(name)
+        add.add_argument("name")
+        add.set_defaults(do=do)
     args = parser.parse_args()
     args.do(args)
 

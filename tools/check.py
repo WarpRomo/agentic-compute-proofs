@@ -3,7 +3,7 @@
     python tools/check.py                        check everything: results.toml, and the agents' answers in claims/
     python tools/check.py CLAIM PROOF [--json]   check one answer to one claim
 
-A person, or someone they trust, writes the claim, and an agent only writes the answer:
+A person or tools/translate.py writes the claim, and an agent only writes the answer:
 
     Claim.lean   import Model            Proof.lean   import Claim
                  /-- in plain words -/                theorem proof : Claim := ...
@@ -235,7 +235,8 @@ def about(claim):
     found = {"says": " ".join(comment.group(1).split()) if comment else None}
     if (notes := claim.with_name("claim.toml")).exists():
         found |= tomllib.loads(notes.read_text(encoding="utf-8"))
-    return found | {"lean": text[text.index("def Claim") :].strip()}
+    start = text.find("/-- The old version. -/")  # a translated question shows its two functions too
+    return found | {"lean": text[start if start >= 0 else text.index("def Claim") :].strip()}
 
 
 def check_answers():

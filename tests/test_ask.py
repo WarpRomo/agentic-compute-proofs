@@ -1,0 +1,54 @@
+"""From a question to a checked answer without a person: the search, the claim, and a proof that belongs to this claim."""
+
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+QUESTION = "bits = 64\ninputs = {{'x': ('n',), 'a': ()}}\ndef before(x, a): return max(x) * 1 + a\ndef after(x, a): return {}\n"
+SAME = """import Claim
+open ComputeProofs Asked
+theorem proof : Claim := by
+  intro n x a _ _ _
+  show Ieee.Same (before n x a) (before n x a)
+  generalize before n x a = y
+  cases y <;> simp [Ieee.Same, Ieee.finite]
+"""
+
+
+def test_ask():
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+
+        def loop(*words):
+            done = subprocess.run([sys.executable, HOME / "loop/loop.py", *map(str, words)], capture_output=True, text=True,
+                                  encoding="utf-8", env=os.environ | {"PROOFS_WORK": str(folder), "PYTHONIOENCODING": "utf-8"})  # fmt: skip
+            return done.stdout + done.stderr
+
+        question = folder / "question.py"
+        question.write_text(QUESTION.format("max(x) * 1 + a"), encoding="utf-8")
+        said = loop("ask", question, "--name", "same")
+        assert "NOTHING FOUND" in said and "Start one new agent" in said, said
+        own = folder / "same/round1"
+        (own / "Claim.lean").write_text("import Model.Asked\ndef Claim : Prop := True\n", encoding="utf-8")  # an easier claim
+        (own / "Proof.lean").write_text("import Claim\ntheorem proof : Claim := trivial\n", encoding="utf-8")
+        assert "NOT SETTLED" in loop("try", own)
+        (own / "Proof.lean").write_text(SAME, encoding="utf-8")
+        said = loop("try", own)
+        assert "PROVED" in said, said
+        said = loop("answer", "same")
+        assert "PROVED" in said and "NOTHING FOUND" in said and "def before" in said, said
+
+        question.write_text(QUESTION.format("max(x) * 2 + a"), encoding="utf-8")
+        said = loop("ask", question, "--name", "broken")
+        assert "BROKEN" in said and not (folder / "broken").exists(), said
+        question.write_text(QUESTION.format("max(x[argsort(x)]) + a"), encoding="utf-8")
+        said = loop("ask", question, "--name", "unknown")
+        assert "NOT SETTLED" in said and "argsort" in said, said
+
+
+if __name__ == "__main__":
+    test_ask()
+    print("A question becomes a claim, an easier claim isn't accepted, and the answer has both parts.")

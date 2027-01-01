@@ -30,9 +30,25 @@ python tools/rounding.py tests/rounding/softmax.py
 It gives a proved limit, an input that is further off than you allow, or the step that stopped it. [The file](../tools/rounding.py)
 starts with everything a question can say. [More examples](../tests/rounding)
 
-## 2. Give the claim to a proving agent
+## 2. Give it to a proving agent
 
-Someone you trust writes the claim, in plain words and in Lean. Agents never write claims. [claims/](../claims) has examples.
+```
+python loop/loop.py ask tests/questions/skip_masked.py --name my-question
+python loop/loop.py answer my-question    # when the agent is done
+```
+
+`ask` runs the search first. If that finds nothing, it turns the question into a claim in Lean and prints a prompt for a new agent.
+Nobody has to write the claim:
+
+- **The sentence is always the same:** without rounding, the new version gives the same numbers as the old one, for every input that
+  the question allows, also with infinity and NaN. With `--within`, they may differ by the question's `error`.
+- **A program translates the two functions,** not an agent. So no agent can make its own claim easier.
+- **The translation is tested.** Lean runs it in 64-bit numbers on random inputs and has to give what Python gives. The inputs are
+  chosen so that every comparison comes out both ways, and the answer says where that didn't work.
+- **Rounding isn't covered.** For that there is only the search, or `tools/rounding.py`.
+
+If a question uses something that the translation doesn't know, `ask` says what. Then someone you trust writes the claim, in plain
+words and in Lean, like those in [claims/](../claims), and starts the agent with:
 
 ```
 python loop/loop.py start any_reference --name my-first-run    # prints a prompt for a new agent
@@ -79,5 +95,7 @@ python tests/test_answers.py   # every answer in claims/ has to match the tables
 python tests/test_compare.py   # the check of shared_heads accepts real graphs and refuses damaged ones
 python tests/test_masks.py     # the same for skip_masked and one_kernel
 python tests/test_rounding.py  # random kernels never go past their proved limit in real 16-bit numbers
+python tests/test_translate.py # the translation into Lean agrees with Python, and mistakes in it are noticed
+python tests/test_ask.py       # a question becomes a claim, and an easier claim isn't accepted
 python tests/test_search.py    # the search agrees with Lean on four settled claims
 ```

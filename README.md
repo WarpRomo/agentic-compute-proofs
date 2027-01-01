@@ -10,7 +10,7 @@ compilers, and [agentic-kernels](https://github.com/WarpRomo/agentic-kernels) is
 %%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TB
     A["<b>AI agent</b> working on a compiler or kernel"] -- "always right?" --> S["<b>Quick search</b> tries thousands of inputs"]
-    S -. "nothing found" .-> P["<b>Proving agent</b>"]
+    S -- "nothing found" --> P["<b>Proving agent</b>"]
     P -- "proof" --> L["<b>Lean</b> checks every step"]
     L -- "errors" --> P
     S -- "found one that breaks it" --> R["<b>Answer:</b> proved, broken or not settled"]
@@ -20,7 +20,7 @@ flowchart TB
     class A,P ours
 ```
 
-[Lean](https://lean-lang.org) is a language in which a computer checks every step of a proof. The dashed step is still done by hand.
+[Lean](https://lean-lang.org) is a language in which a computer checks every step of a proof.
 
 **It isn't tied to one kind of chip.** Ideas for GPUs, CPUs and NPUs are asked in the same way, and a question can include a chip's own
 rules, such as 16-bit numbers or what it does with very small ones. So far it has checked compiler passes for NVIDIA and Intel GPUs
@@ -54,7 +54,7 @@ Agents proved or refuted each of these. The links go to their proofs.
 | **Rounding** | |
 | If our calculation gives a limit on a kernel's rounding error, that limit is right | [**Proved**](claims/rounding/Proof.lean) |
 
-[All 17 claims](claims/)
+[All 19 claims](claims/)
 
 **Real compiler passes:** a proof is about the math of a shortcut, and the code could still do something else. So we also checked
 what three passes of agentic-attention really did. They followed the proved rules every time:
@@ -102,8 +102,9 @@ is the problem. [How it works](EXPLAINED.md#6-how-far-off-can-rounding-make-a-ke
 1. **Ask.** An agent writes the old and the new version as two small Python functions.
 2. **Search.** A program looks for an input where only the new version is wrong. It knows about small number formats, infinity, NaN
    and a chip's own rules. This takes seconds, so wrong ideas end here.
-3. **Prove.** If it finds nothing, a person writes the claim in Lean. A fresh agent tries to prove or refute it, and isn't told
-   which one we expect. Lean sends its errors back, and the agent has 10 tries.
+3. **Prove.** If it finds nothing, a program translates the two functions into a claim in Lean. Lean runs the translation too, and
+   it has to give what Python gives. A fresh agent then tries to prove or refute the claim, and isn't told which one we expect.
+   Lean sends its errors back, and the agent has 10 tries. These claims leave out rounding, so for that there is only the search.
 4. **Check.** A separate checker refuses proofs with gaps, extra assumptions or a changed claim. So we don't have to trust the agent.
 
 **An example of what an agent found:** the two claims about the largest score look the same, but one is broken. Every comparison with

@@ -24,10 +24,14 @@ work on aren't published yet. One more agent proved only a weaker version of a c
 | The facts it needs about the size of a row, if it is divided by its largest number first | [**Proved**](row_size_facts/Proof.lean) | 1 |
 | The same facts, if the row comes from large numbers that cancelled | [**Broken**](row_size_cancelled/Proof.lean) | 1 |
 | A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](running_skip/Proof.lean) | 1 |
+| Attention may leave out every weight below 1/4096, if the result may be off by 1%, for up to 64 numbers from 0 to 1,000 plus 1,000 | [**Broken**](tiny_weights/Proof.lean) | 1 |
+| Hidden keys can be skipped if everything they are combined with is finite. The claim comes from a question in Python, without rounding | [**Proved**](skip_masked_asked/Proof.lean) | 1 |
+
+**The last two claims were translated from a question** by [a program](../tools/translate.py). The others were written by hand.
 
 **Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
 
-Every agent was done on its first try, so these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
+Every agent here was done on its first try, so these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
 agent can say no. The one about cancelling we believed ourselves, until the agent found the example. That
 made us change the definitions, so we stopped one agent and had new ones prove the rest. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
 

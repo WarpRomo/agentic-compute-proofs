@@ -112,6 +112,13 @@ class Chip(np.ndarray):
         return (self[i] for i in range(len(self)))
 
 
+def only_numpy(name, *more):
+    """NumPy loads parts of itself when a question writes x.sum(). A question can't import anything."""
+    if name.split(".")[0] != "numpy":
+        raise ImportError(name)
+    return __import__(name, *more)
+
+
 def on(chip, code):
     """The question's functions, calculating with this chip's numbers."""
 
@@ -125,7 +132,7 @@ def on(chip, code):
 
     names = {x: wrap(getattr(np, x)) for x in WORDS} | {"inf": np.inf, "nan": np.nan}
     names["sum_of_products"] = wrap(sum_of_products)
-    names |= {"np": types.SimpleNamespace(**names), "__builtins__": PYTHON}
+    names |= {"np": types.SimpleNamespace(**names), "__builtins__": PYTHON | {"__import__": only_numpy}}
     exec(code, names)  # noqa: S102
     return names
 

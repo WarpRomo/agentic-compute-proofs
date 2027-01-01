@@ -184,6 +184,19 @@ When the two examples ran on the real chip afterwards, neither went wrong there:
 
 So on the evidence we have, neither change was needed. We don't know what the agent would have done without the answers. It's one agent and one pass.
 
+## 8. From a question to a claim, without a person
+
+The claim used to be written by hand. Now [a program](tools/translate.py) translates the question's two Python functions into Lean, and the sentence about them is always the same: without rounding, both give the same numbers, or numbers within the allowed error.
+
+No agent writes the claim, because then it could make its own task easier without anyone noticing. But a program can be wrong too. So Lean runs the translated functions on random inputs, and the results have to match Python's.
+
+**An example:** [may attention leave out weights below 1/4096](tests/questions/tiny_weights.py), if the result may be off by 1%? The search found nothing in 1,762 inputs. The agent proved that it's broken: 63 weights of 1/5000 are each too small to count, but together they hold more than 1% of the result. In simulated 16-bit numbers, the example gives 1000 instead of 1012.5.
+
+**What it leaves open:**
+- Rounding. A proved answer says that the idea is right, not that 16 bits are enough for it.
+- Small mistakes in the translation that no test input shows.
+- Some Python. Then `ask` says which part it doesn't know.
+
 ## What the agents' proofs assume
 
 The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
@@ -209,6 +222,7 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 | **Works** | The quick search, also in 16-bit numbers and with a chip's own rules |
 | **Works** | [A proved limit on rounding errors](tools/rounding.py) for small kernels |
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
+| **Works** | Turning a question into a claim, if the translation knows the Python in it. Without rounding |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Done once** | An agent asks during its own work, and acts on the answer |
 | **First step** | [Checking a real pass](bridge/check.py) against proved rules: three passes so far |
