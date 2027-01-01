@@ -1,10 +1,10 @@
 # agentic-compute-proofs
 
-An AI agent that speeds up a compiler or a kernel (the code that runs on a chip) can ask here: "is this shortcut always right?"
-It gets back **proved**, **broken** or **not settled**.
+An agentic system for checking and proving optimizations in compilers and kernels, the code that runs on a chip. An AI agent asks
+"is this shortcut always right?" and gets back **proved**, **broken** or **not settled**.
 
-Sister projects: [agentic-attention](https://github.com/WarpRomo/agentic-attention), where agents improve a compiler, and
-[agentic-kernels](https://github.com/WarpRomo/agentic-kernels), where they write kernels.
+One of three connected projects. [agentic-attention](https://github.com/WarpRomo/agentic-attention) is an agentic system for improving ML
+compilers, and [agentic-kernels](https://github.com/WarpRomo/agentic-kernels) is one for writing and tuning kernels across chips.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420}}}%%
@@ -21,6 +21,10 @@ flowchart TB
 ```
 
 [Lean](https://lean-lang.org) is a language in which a computer checks every step of a proof. The dashed step is still done by hand.
+
+**It isn't tied to one kind of chip.** Ideas for GPUs, CPUs and NPUs are asked in the same way, and a question can include a chip's own
+rules, such as 16-bit numbers or what it does with very small ones. So far it has checked compiler passes for NVIDIA and Intel GPUs
+and answered questions from an agent working on an Intel NPU. Nobody has asked about a CPU yet.
 
 ## Why not just test?
 
