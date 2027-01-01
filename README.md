@@ -22,7 +22,8 @@ of a language model, adds up values, each times a weight. Some are hidden by giv
   [Example](tests/questions/skip_masked_unchecked.py)
 - **Have an agent prove that a rewrite is always right.** You write the old and the new version as two small Python functions.
   [How to ask](loop/)
-- **Get a proved limit on rounding errors:** attention in 16-bit numbers, with up to 1,024 keys, is never more than
+- **Get a proved limit on rounding errors:** attention in 16-bit numbers, with up to 1,024 keys and
+  inputs from -1 to 1, is never more than
   [5.3% off](#how-far-off-can-it-be).
 - **Measure how your chip rounds,** and use that in a question. [Done](chips/) for an NVIDIA GPU, and for an Intel GPU, CPU and NPU.
 - **Check what a real compiler pass did** against proved rules. [Done](bridge/check.py) for three passes, on NVIDIA and Intel GPUs.
@@ -87,7 +88,7 @@ minute. A new kernel needs no new proof. [The attention kernel as a question](te
 
 | Kernel, in 16-bit numbers | Proved: never off by more than | Worst we found |
 |---|---|---|
-| Attention with up to 1,024 keys | 5.3% | 0.11% |
+| Attention with up to 1,024 keys, 64 numbers each, inputs from -1 to 1 | 5.3% | 0.11% |
 | Softmax (turns scores into weights) with 128 keys, scores up to 8 | 1.9% | 0.11% |
 | The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.4% |
 | The size of a row, sqrt(mean(x²)), with numbers up to 1,000 | **Broken:** x² gets too large | infinitely far |
