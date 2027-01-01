@@ -18,9 +18,9 @@ flowchart TB
 ```
 
 **Solid lines work today. Dashed lines only work in part.** In one round, an agent in another project of ours changed its compiler
-pass twice because of the answers, and its final version was accepted. But no timed program reached the case that the second
-change is about, and we don't know what the agent would have done without the answers. They came from searching for inputs that
-break the idea, not from proofs, and we still did part of that search by hand.
+pass twice because of the answers, and its final version was accepted. Both answers came from searching with simulated 16-bit
+numbers. When the two examples ran on the real chip afterwards, neither went wrong there, so the chip seems to round less than we
+assumed. We don't know what the agent would have done without the answers, and we still did part of the search by hand.
 [Lean](https://lean-lang.org) is a language in which a computer checks
 every step of a proof.
 
