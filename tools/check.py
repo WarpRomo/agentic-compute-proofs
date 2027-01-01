@@ -229,10 +229,10 @@ def about(claim):
 
 
 def check_answers():
-    """Every agent's answer in claims/, and that the table in README.md says the same."""
-    readme = (HOME / "README.md").read_text(encoding="utf-8")
-    rows = re.findall(r"^\|.*\[\*\*(\w+)\*\*\]\(claims/(\w+)/Proof\.lean\)", readme, re.MULTILINE)
-    table = {name: verdict for verdict, name in rows}
+    """Every agent's answer in claims/, and that the table in claims/README.md says the same. README.md shows a few of them."""
+    row = re.compile(r"^\|.*\[\*\*(\w+)\*\*\]\((?:claims/)?(\w+)/Proof\.lean\)", re.MULTILINE)
+    table, few = ({name: verdict for verdict, name in row.findall((HOME / x).read_text(encoding="utf-8"))}
+                  for x in ("claims/README.md", "README.md"))  # fmt: skip
     answers = {p.parent.name: p for p in sorted((HOME / "claims").glob("*/Proof.lean"))}
     good = True
     for name, path in answers.items():
@@ -240,11 +240,15 @@ def check_answers():
         print(f"{found['verdict'].upper():<10} claims/{name} (an agent's answer)")
         print(f"           {found['problem'] or about(path.with_name('Claim.lean'))['says']}")
         if table.get(name, "").lower() != found["verdict"]:
-            print(f"           README.md says something else: {table.get(name, 'nothing')}")
+            print(f"           claims/README.md says something else: {table.get(name, 'nothing')}")
             good = False
     for name in table.keys() - answers.keys():
-        print(f"README.md links to an answer for {name}, but there is none")
+        print(f"claims/README.md links to an answer for {name}, but there is none")
         good = False
+    for name in few:
+        if few[name] != table.get(name):
+            print(f"README.md and claims/README.md disagree about {name}")
+            good = False
     return good
 
 

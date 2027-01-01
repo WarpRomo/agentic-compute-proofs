@@ -162,6 +162,8 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 
 **[Proved](claims/rounding/Claim.lean), once, for every kernel built from these steps:** plus, minus, times, divide, square, root, exp, largest, absolute value, and sums over loops in any order. So a new kernel needs no new proof. Lean only has to work out its number, and that's what `tools/rounding.py` asks it to do. If a step could overflow or divide by 0, there is no number, and it says which step.
 
+**What it gives:** [the README](README.md#how-far-off-can-it-be) has a table of proved limits next to the worst errors we found. The limits are careful: real errors are usually much smaller. They hold for a chip that rounds as described, so that has to be tested on the chip.
+
 **What ranges can't show:** softmax is an average, so its answer can't be larger than the largest value. The calculation only looks at ranges, so it can't see that. `tools/rounding.py` recognises averages, also with the weights divided first or the factors swapped, and uses [proved facts](claims/average_facts/Claim.lean) about them. Facts that you add yourself with `known` are only tested. The answer lists them as assumed.
 
 **What an agent corrected:** we claimed a similar fact about the size of a row, for any row. [It's false](claims/row_size_cancelled/Proof.lean): if the row comes from large numbers that cancelled, its errors are still relative to those. Now the calculation first counts the error again, relative to the row itself (`afresh`), and [the fact holds](claims/row_size_facts/Claim.lean).
@@ -171,6 +173,16 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 - Whether the small Python kernel is the one that really runs. A person or a pass has to compare them.
 - Masks, infinity and NaN in the inputs.
 - How close the limit is. It assumes that every rounding goes the wrong way at once. Long sums in 16 bits often get no useful limit for that reason.
+
+## 7. The first agent that asked
+
+In one round of agentic-attention, an agent asked about its compiler pass while it was working on it. It changed the pass twice because of the answers, and its final version was accepted. Both answers came from searching with simulated 16-bit numbers, and we still did part of the search by hand.
+
+When the two examples ran on the real chip afterwards, neither went wrong there:
+- **The first,** because the chip stops at its largest number instead of giving infinity. A question can now name that as a rule of its chip.
+- **The second,** most likely because the question described a matrix multiply as separate steps. The search now tries sums of products both ways, and says if the answer depends on it.
+
+So on the evidence we have, neither change was needed. We don't know what the agent would have done without the answers. It's one agent and one pass.
 
 ## What the agents' proofs assume
 
@@ -189,3 +201,25 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
 - **That the definitions match the code.** Apart from part 5, they were compared by reading only. A proof about the wrong program is worth nothing, so read them too.
+
+## What works today
+
+| Status | What |
+|---|---|
+| **Works** | The quick search, also in 16-bit numbers and with a chip's own rules |
+| **Works** | [A proved limit on rounding errors](tools/rounding.py) for small kernels |
+| **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
+| **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
+| **Done once** | An agent asks during its own work, and acts on the answer |
+| **First step** | [Checking a real pass](bridge/check.py) against proved rules: three passes so far |
+| **Not yet** | What tinygrad does after a pass, or the finished code of a kernel |
+
+## Where things are
+
+| Folder | What's in it |
+|---|---|
+| [claims/](claims) | The questions, in plain words and in Lean, with the agents' answers |
+| [Model/](Model) | What the words in a claim mean exactly. Agents get these |
+| [ComputeProofs/](ComputeProofs) | Our other proofs. New agents don't get these or the answers |
+| [loop/](loop), [tools/](tools) | The agent loop, the search and the checker |
+| [bridge/](bridge) | Checks what a Python pass did against proved rules |

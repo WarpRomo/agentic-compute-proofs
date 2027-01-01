@@ -2,6 +2,24 @@
 
 Read on December 31, 2026, by AI agents, from the text of each paper. "In full" means the main text, without appendices and reference lists. Public repos were looked at, not built. Lines marked **checked** were looked up a second time. A few dozen searches are a decent look, not a survey.
 
+## What this project builds on
+
+An AI that suggests, a checker that answers, and "proved, broken or not settled" are not our ideas. We learned from:
+
+- **Checking each result:** [Alive2](https://web.ist.utl.pt/nuno.lopes/pubs/alive2-pldi21.pdf) (PLDI 2021) for LLVM, and
+  [mlir-tv](https://doi.org/10.1007/978-3-031-13188-2_19) (CAV 2022) for machine-learning compilers.
+- **Proving a rule once:** [TensorRight](https://arxiv.org/abs/2511.17838) (POPL 2025) and
+  [ATL](https://adam.chlipala.net/papers/AtlPOPL22/) (POPL 2022), for tensor programs without rounding.
+- **Showing an AI its mistakes:** [LPO](https://arxiv.org/abs/2508.16125) (ASPLOS 2026) finds LLVM improvements this way.
+- **Rounding:** [FloVer](https://arxiv.org/abs/1707.02115) (FMCAD 2018) proved a calculation like ours once for all programs without
+  loops, and [Herbie](https://fpbench.cs.washington.edu/pldi15-paper.pdf) (PLDI 2015) rewrites formulas to be more accurate.
+  [FloatLib](https://arxiv.org/abs/2609.19352) and [TorchLean](https://arxiv.org/abs/2602.22631) (preprints) do much of this in Lean.
+- **Preprints:** [Trivet](https://arxiv.org/abs/2609.19583) has an AI prove or refute LLVM rewrites in Lean, and
+  [KCert](https://arxiv.org/abs/2612.18795) has agents prove GPU compiler passes.
+
+**What we want to find out:** does an agent keep its idea after an answer, narrow it, or give up? We found no work that measures
+this, and have no results yet.
+
 ## Peer-reviewed, main text read in full
 
 | Work | What it shows | Numbers | When it can't decide |

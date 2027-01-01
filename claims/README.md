@@ -1,0 +1,40 @@
+# Claims and answers
+
+Each folder has one claim, in plain words and in Lean, and an agent's answer.
+
+Every claim went to a fresh agent. They weren't told that some were false. Some claims about a kernel that agents are about to
+work on aren't published yet. One more agent proved only a weaker version of a claim below, so it isn't shown.
+
+| Claim | Answer | Tries |
+|---|---|---|
+| Hidden keys can be skipped if everything they are combined with is finite | [**Proved**](skip_masked/Proof.lean) | 1 |
+| Hidden keys can be skipped without checking that | [**Broken**](skip_masked_unchecked/Proof.lean) | 1 |
+| Hidden keys can be skipped when looking for the largest score | [**Proved**](skip_masked_max/Proof.lean) | 1 |
+| The same, with the two sides of the comparison swapped | [**Broken**](skip_masked_max_right/Proof.lean) | 1 |
+| Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | [**Proved**](any_reference/Proof.lean) | 1 |
+| A memory can be kept as its old version plus a list of changes | [**Proved**](small_changes/Proof.lean) | 1 |
+| Splitting a loop in two, as the compiler pass `shared_heads` does, changes no result, if the loops run in the order the program lists them | [**Proved**](shared_heads/Proof.lean) | 1 |
+| Swapping the numbers of loops, as that pass also does, changes no result | [**Proved**](shared_heads_swap/Proof.lean) | 1 |
+| Loops inside each other can go in any order: same results, each exactly as often | [**Proved**](loop_order/Proof.lean) | 1 |
+| If the formula of the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](masked_blocks/Proof.lean) | 1 |
+| Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, infinity and NaN | [**Proved**](skip_blocks/Proof.lean) | 1 |
+| For any kernel built from a fixed set of steps, our calculation of how far off rounding can make it is right | [**Proved**](rounding/Proof.lean) | 1 |
+| The ranges it finds for a kernel's exact values are right too | [**Proved**](ranges/Proof.lean) | 1 |
+| The facts it needs about averages and softmax, which ranges alone don't show | [**Proved**](average_facts/Proof.lean) | 1 |
+| The facts it needs about the size of a row, if it is divided by its largest number first | [**Proved**](row_size_facts/Proof.lean) | 1 |
+| The same facts, if the row comes from large numbers that cancelled | [**Broken**](row_size_cancelled/Proof.lean) | 1 |
+| A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](running_skip/Proof.lean) | 1 |
+
+**Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
+
+Every agent was done on its first try, so these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
+agent can say no. The one about cancelling we believed ourselves, until the agent found the example. That
+made us change the definitions, so we stopped one agent and had new ones prove the rest. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
+
+Most of this is about the **math of a shortcut, not the code** of a pass or a kernel. For three real passes we also checked that
+the Python code follows the proved rules:
+- **`shared_heads`** did in all 2,150 kernels that it changed.
+- **`skip_masked`** did in all 57 programs we compiled with it.
+- **`one_kernel`**, which does attention on NVIDIA GPUs, did in all 25 kernels where it skips something.
+
+[What that leaves open](../EXPLAINED.md#5-three-real-compiler-passes-checked) and [what isn't proved](../EXPLAINED.md#what-is-not-proved)

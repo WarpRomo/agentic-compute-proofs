@@ -1,4 +1,4 @@
-"""check.py has to notice when an answer in claims/ fails, or when README.md says something else."""
+"""check.py has to notice when an answer in claims/ fails, or when a README says something else."""
 
 import contextlib
 import io
@@ -33,4 +33,4 @@ def test_all():
 
 if __name__ == "__main__":
     test_all()
-    print("check.py compares every answer with README.md.")
+    print("check.py compares every answer with claims/README.md and README.md.")
