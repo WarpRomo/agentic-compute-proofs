@@ -197,6 +197,22 @@ No agent writes the claim, because then it could make its own task easier withou
 - Small mistakes in the translation that no test input shows.
 - Some Python. Then `ask` says which part it doesn't know.
 
+## 9. A prediction that held on a real chip
+
+**The pass:** `two_halves` of agentic-attention splits each 32-bit number into two 16-bit halves, so that a GPU's matrix units can multiply it. Much larger numbers get a round of their own, and keep about 14 bits or more there, where the others keep about 22.
+
+**What we did:** the pass had passed all of that project's checks. We wrote its arithmetic down step by step in simulated 16-bit and 32-bit numbers, and looked for inputs where it's less exact than plain 32 bits. That was a simulation written for this pass, not the search tool, and not a proof.
+
+**What came out,** for 64 numbers that are all 1 except one or two:
+
+| The other numbers | Right answer | Plain 32 bits | We predicted | Measured on an RTX 5060 |
+|---|---|---|---|---|
+| 32,770 | 32,833 | 32,833 | 32,831 | 32,831 |
+| 32,770 and -32,768 | 64 | 64 | 62 | 62 |
+| The same, and only these two have a weight | 2 | 2 | 0 | 0 |
+
+**How much it matters:** little. agentic-attention worked out that in Qwen3.5-0.8B it changes a layer's answer by at most 0.004%. So it kept the pass and [lists the limit](https://github.com/WarpRomo/agentic-attention/blob/main/docs/PASSES.md#the-passes).
+
 ## What the agents' proofs assume
 
 The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.

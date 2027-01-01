@@ -6,6 +6,31 @@ An agentic system for checking and proving optimizations in compilers and kernel
 One of three connected projects. [agentic-attention](https://github.com/WarpRomo/agentic-attention) is an agentic system for improving ML
 compilers, and [agentic-kernels](https://github.com/WarpRomo/agentic-kernels) is one for writing and tuning kernels across chips.
 
+**Why not just test?** Tests try some inputs. A proof covers every input that meets its assumptions. For example, attention, the core step
+of a language model, adds up values, each times a weight. Some are hidden by giving them weight 0. So why not skip those?
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/skip-masked-dark.svg">
+  <img alt="Attention adds up weight times value. A hidden value has weight 0. Usually the sum is 5 with or without it. If it is infinite, the full sum is NaN and the short one is 5." src="pictures/skip-masked-light.svg" width="600">
+</picture>
+
+0 times infinity is NaN, "not a number", and it spoils the whole sum. So skipping is only safe if the hidden values are finite.
+
+## What you can use it for
+
+- **Find an input that breaks a shortcut,** usually in under a minute. It also tries infinity, NaN and very large numbers.
+  [Example](tests/questions/skip_masked_unchecked.py)
+- **Have an agent prove that a rewrite is always right.** You write the old and the new version as two small Python functions.
+  [How to ask](loop/)
+- **Get a proved limit on rounding errors:** attention in 16-bit numbers, with up to 1,024 keys, is never more than
+  [5.3% off](#how-far-off-can-it-be).
+- **Measure how your chip rounds,** and use that in a question. [Done](chips/) for an NVIDIA GPU, and for an Intel GPU, CPU and NPU.
+- **Check what a real compiler pass did** against proved rules. [Done](bridge/check.py) for three passes, on NVIDIA and Intel GPUs.
+- **Let your own agent ask while it works.** [Done](EXPLAINED.md#7-the-first-agent-that-asked) with an agent that was improving a compiler
+  for an Intel NPU.
+
+## How it works
+
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TB
@@ -20,20 +45,14 @@ flowchart TB
     class A,P ours
 ```
 
-[Lean](https://lean-lang.org) is a language in which a computer checks every step of a proof.
+1. **Search.** A program looks for an input where only the new version is wrong, with a chip's own number rules. Wrong ideas
+   often end here.
+2. **Prove.** If it finds nothing, a program turns the two functions into a claim in [Lean](https://lean-lang.org), a language in which
+   a computer checks every step of a proof. A fresh agent tries to prove or refute it, and isn't told which one we expect. Lean sends
+   its errors back, and the agent has 10 tries.
+3. **Check.** A separate checker refuses proofs with gaps, extra assumptions or a changed claim. So we don't have to trust the agent.
 
-**It isn't tied to one kind of chip.** Ideas for GPUs, CPUs and NPUs are asked in the same way, and a question can include a chip's own
-rules, such as 16-bit numbers or what it does with very small ones. It has checked compiler passes for NVIDIA and Intel GPUs and
-answered questions from an agent working on an Intel NPU.
-
-## Why not just test?
-
-Tests try some inputs. A proof covers every input that meets its assumptions. For example, attention adds up values, each times a
-weight. It's the core step of a language model. A mask hides some values by giving them weight 0. So why not skip those?
-
-![Skipping a hidden key gives the same answer, 5, until its value is infinite. Then the full sum is NaN and the short one is 5](pictures/skip-masked.svg)
-
-0 times infinity is NaN, "not a number", which spoils the whole sum. Skipping is only safe if the values are finite.
+These proofs are about the math without rounding, unless a claim says otherwise. Rounding is a question of its own, see below.
 
 ## Results
 
@@ -41,76 +60,40 @@ Agents proved or refuted each of these. The links go to their proofs.
 
 | Claim | Answer |
 |---|---|
-| **Attention** | |
-| Hidden values can be skipped if they are finite | [**Proved**](claims/skip_masked/Proof.lean) |
-| Hidden values can be skipped without checking that | [**Broken**](claims/skip_masked_unchecked/Proof.lean) |
-| Hidden values can be skipped when looking for the largest score, with `(largest < x) ? x : largest` | [**Proved**](claims/skip_masked_max/Proof.lean) |
-| The same with `(x < largest) ? largest : x` | [**Broken**](claims/skip_masked_max_right/Proof.lean) |
-| If a compiler pass's formula says that a mask hides a whole block, it does, for every mask | [**Proved**](claims/masked_blocks/Proof.lean) |
+| Attention can skip hidden values if they are finite | [**Proved**](claims/skip_masked/Proof.lean) |
+| It can skip them without checking that | [**Broken**](claims/skip_masked_unchecked/Proof.lean) |
+| It can leave out every weight below 1/4096 of the largest and stay within 1% | [**Broken**](claims/tiny_weights/Proof.lean) |
 | Flash Attention, which computes attention in pieces, may guess the largest score: any guess gives the same answer | [**Proved**](claims/any_reference/Proof.lean) |
-| **Loops and memory** | |
-| Loops inside each other can go in any order | [**Proved**](claims/loop_order/Proof.lean) |
-| A memory can be kept as its old version plus a list of changes | [**Proved**](claims/small_changes/Proof.lean) |
-| **Rounding** | |
-| If our calculation gives a limit on a kernel's rounding error, that limit is right | [**Proved**](claims/rounding/Proof.lean) |
+| The limits on rounding errors below are right, for every kernel built from the same steps | [**Proved**](claims/rounding/Proof.lean) |
 
 [All 19 claims](claims/)
 
-**Real compiler passes:** a proof is about the math of a shortcut, and the code could still do something else. So we also checked
-what three passes of agentic-attention really did. They followed the proved rules every time:
+**What an agent found:** for the third claim, the search had tried 1,762 inputs and found nothing. The proving agent used 63 weights
+of 1/5000. Each is too small to matter, but together they move the answer from 1,000 to 1,012.
 
-| Pass | What it does | Checked in |
-|---|---|---|
-| `shared_heads` | Splits a loop in two | all 2,150 kernels it changed |
-| `skip_masked` | Skips blocks that a mask hides | all 57 programs compiled with it |
-| `one_kernel` | Computes attention in one kernel on NVIDIA GPUs | all 25 kernels where it skips something |
+**A prediction that held on a real chip:** a compiler pass of agentic-attention splits each 32-bit number into two 16-bit halves. It had
+passed all of that project's checks. We simulated its rounding and named three inputs where it's less exact, for example 32,831 instead
+of 32,833. An NVIDIA GPU then gave exactly the numbers we had predicted. In a real model this hardly matters, so it's
+[listed as a limit](EXPLAINED.md#9-a-prediction-that-held-on-a-real-chip).
 
+**Real compiler passes:** the code of a pass could still do something else than the math. So we checked what three passes really did,
+in 2,150 changed kernels, 57 programs and 25 kernels. They followed the proved rules every time.
 [What that leaves open](EXPLAINED.md#5-three-real-compiler-passes-checked)
-
-**Agents asking:** one agent has asked during its own work and changed its code twice because of the answers. Tests on the chip later
-showed no need for either change. [More](EXPLAINED.md#7-the-first-agent-that-asked)
 
 ## How far off can it be?
 
-Small number formats are fast, but they round. One command works out how much that can hurt, usually in under a minute. The
-calculation is proved once, so a new kernel needs no new proof. This is attention in 16-bit numbers:
-
-```python
-bits, sums = 16, 32                       # 16-bit numbers, added up in 32 bits
-loops = {"key": 1024, "d": 64}            # at most this many steps
-inputs = {"q": (-1, 1, "d"), "k": (-1, 1, "key", "d"), "v": (-1, 1, "key")}
-
-def kernel(q, k, v):
-    score = dot(q, k, "d") / 8
-    weight = exp(score - top(score, "key"))        # top: the largest score
-    return dot(weight, v, "key") / total(weight, "key")
-```
+Small number formats are fast, but they round. [One command](tools/rounding.py) works out how much that can hurt, usually in under a
+minute. A new kernel needs no new proof. [The attention kernel as a question](tests/rounding/attention.py)
 
 | Kernel, in 16-bit numbers | Proved: never off by more than | Worst we found |
 |---|---|---|
-| The attention above | 5.3% | 0.11% |
+| Attention with up to 1,024 keys | 5.3% | 0.11% |
 | Softmax (turns scores into weights) with 128 keys, scores up to 8 | 1.9% | 0.11% |
 | The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.4% |
 | The size of a row, sqrt(mean(x²)), with numbers up to 1,000 | **Broken:** x² gets too large | infinitely far |
 | The same with numbers up to 40,000, divided by the largest first | 0.26% | 0.11% |
 
-Percentages are of the largest possible value, or of the result in the last row. If the command finds no limit, it says which step
-is the problem. [How it works](EXPLAINED.md#6-how-far-off-can-rounding-make-a-kernel)
-
-## How it works
-
-1. **Ask.** An agent writes the old and the new version as two small Python functions.
-2. **Search.** A program looks for an input where only the new version is wrong. It knows about small number formats, infinity, NaN
-   and a chip's own rules. This takes seconds, so wrong ideas end here.
-3. **Prove.** If it finds nothing, a program translates the two functions into a claim in Lean. Lean runs the translation too, and
-   it has to give what Python gives. A fresh agent then tries to prove or refute the claim, and isn't told which one we expect.
-   Lean sends its errors back, and the agent has 10 tries. Rounding is a separate question, for the search and the
-   command above.
-4. **Check.** A separate checker refuses proofs with gaps, extra assumptions or a changed claim. So we don't have to trust the agent.
-
-**An example of what an agent found:** the two claims about the largest score look the same, but one is broken. Every comparison with
-NaN is false. So in the second form, a hidden score of minus infinity replaces a NaN that was found before, and the error disappears
-without a trace. In the first form, hidden scores change nothing.
+Percentages are of the largest possible value, or of the result in the last row. [How it works](EXPLAINED.md#6-how-far-off-can-rounding-make-a-kernel)
 
 ## Try it
 
@@ -125,18 +108,18 @@ For proofs, install [elan](https://github.com/leanprover/elan), which brings Lea
 
 ```
 lake exe cache get                                    # Lean's library of mathematics
-python tools/rounding.py tests/rounding/attention.py  # the example above
+python tools/rounding.py tests/rounding/attention.py  # the first limit in the table
 python tools/check.py                                 # check every proof, about 8 minutes
 python loop/loop.py start any_reference --name first  # prints the prompt for a proving agent
 ```
 
-[How to ask your own question](loop/)
+You start the proving agent yourself, for example in Claude Code.
 
 ## Limitations
 
-- Most proofs are about the math of a shortcut, not the code of a pass or a kernel. For the three passes above, we compared what the
-  code did with the proved rules.
-- The search simulates a chip. A real one can round differently, so test there too.
+- Most proofs are about the math of a shortcut, not the code of a pass or a kernel.
+- The search and the proved limits use a model of a chip. A compiler can also put its own steps in place of yours, so
+  [test on the chip too](chips/#what-we-measured).
 - "Nothing found" is not a proof.
 - Proved rounding limits are careful. Real errors are usually much smaller.
 
