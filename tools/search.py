@@ -157,6 +157,9 @@ class Question:
                     x = random.normal(size=dims) * spread
                 if special:
                     x = np.where(random.random(dims) < random.choice([0, 0.2, 0.5]), random.choice(special, dims), x)
+                if random.random() < 0.05:  # all at the largest number, or a few steps below: rounding up is too large
+                    most = float(np.finfo(self.chip.kind).max)
+                    x = np.full(dims, most * (1 - random.integers(0, 4) * float(np.finfo(self.chip.kind).eps) / 2))
                 x = np.asarray(x).astype(self.chip.kind)
             found[name] = np.asarray(x)
         return found
