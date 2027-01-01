@@ -45,7 +45,7 @@ Nobody has to write the claim:
 - **A program translates the two functions,** not an agent. So no agent can make its own claim easier.
 - **The translation is tested.** Lean runs it in 64-bit numbers on random inputs and has to give what Python gives. The inputs are
   chosen so that every comparison comes out both ways, and the answer says where that didn't work.
-- **Rounding isn't covered.** For that there is only the search, or `tools/rounding.py`.
+- **Rounding isn't covered.** The search and `tools/rounding.py` are for that.
 
 If a question uses something that the translation doesn't know, `ask` says what. Then someone you trust writes the claim, in plain
 words and in Lean, like those in [claims/](../claims), and starts the agent with:

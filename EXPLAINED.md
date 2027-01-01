@@ -225,8 +225,8 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 | **Works** | Turning a question into a claim, if the translation knows the Python in it. Without rounding |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Done once** | An agent asks during its own work, and acts on the answer |
-| **First step** | [Checking a real pass](bridge/check.py) against proved rules: three passes so far |
-| **Not yet** | What tinygrad does after a pass, or the finished code of a kernel |
+| **Works** | [Checking what a real pass did](bridge/check.py) against proved rules, for three passes |
+| **Not covered** | What tinygrad does after a pass, and the finished code of a kernel |
 
 ## Where things are
 

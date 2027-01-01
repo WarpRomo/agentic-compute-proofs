@@ -2,8 +2,8 @@
 
 Each folder has one claim, in plain words and in Lean, and an agent's answer.
 
-Every claim went to a fresh agent. They weren't told that some were false. Some claims about a kernel that agents are about to
-work on aren't published yet. One more agent proved only a weaker version of a claim below, so it isn't shown.
+Every claim went to a fresh agent. They weren't told that some were false. Claims about a kernel that agents are about to
+work on are kept back, so that the answers don't reach them. One more agent proved only a weaker version of a claim below, so it isn't shown.
 
 | Claim | Answer | Tries |
 |---|---|---|

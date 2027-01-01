@@ -23,8 +23,8 @@ flowchart TB
 [Lean](https://lean-lang.org) is a language in which a computer checks every step of a proof.
 
 **It isn't tied to one kind of chip.** Ideas for GPUs, CPUs and NPUs are asked in the same way, and a question can include a chip's own
-rules, such as 16-bit numbers or what it does with very small ones. So far it has checked compiler passes for NVIDIA and Intel GPUs
-and answered questions from an agent working on an Intel NPU. Nobody has asked about a CPU yet.
+rules, such as 16-bit numbers or what it does with very small ones. It has checked compiler passes for NVIDIA and Intel GPUs and
+answered questions from an agent working on an Intel NPU.
 
 ## Why not just test?
 
@@ -104,7 +104,8 @@ is the problem. [How it works](EXPLAINED.md#6-how-far-off-can-rounding-make-a-ke
    and a chip's own rules. This takes seconds, so wrong ideas end here.
 3. **Prove.** If it finds nothing, a program translates the two functions into a claim in Lean. Lean runs the translation too, and
    it has to give what Python gives. A fresh agent then tries to prove or refute the claim, and isn't told which one we expect.
-   Lean sends its errors back, and the agent has 10 tries. These claims leave out rounding, so for that there is only the search.
+   Lean sends its errors back, and the agent has 10 tries. Rounding is a separate question, for the search and the
+   command above.
 4. **Check.** A separate checker refuses proofs with gaps, extra assumptions or a changed claim. So we don't have to trust the agent.
 
 **An example of what an agent found:** the two claims about the largest score look the same, but one is broken. Every comparison with
@@ -133,7 +134,8 @@ python loop/loop.py start any_reference --name first  # prints the prompt for a 
 
 ## Limitations
 
-- Most proofs are about the math of a shortcut, not the code of a pass or a kernel. Only the three passes above were compared with proofs.
+- Most proofs are about the math of a shortcut, not the code of a pass or a kernel. For the three passes above, we compared what the
+  code did with the proved rules.
 - The search simulates a chip. A real one can round differently, so test there too.
 - "Nothing found" is not a proof.
 - Proved rounding limits are careful. Real errors are usually much smaller.
