@@ -87,6 +87,10 @@ not_run = []
 "tested" = 240
 "rounds" = "only at the end"
 
+[16."large after a matmul"]
+"tested" = 256
+"rounds" = "only at the end"
+
 [16."matmul"]
 "relative error" = 0.000122
 "rounded once at the end" = true
@@ -187,6 +191,10 @@ not_run = []
 
 [32."tiny between steps"]
 "tested" = 244
+"rounds" = "after every step"
+
+[32."large after a matmul"]
+"tested" = 256
 "rounds" = "after every step"
 
 [32."matmul"]

@@ -1,7 +1,7 @@
 # How a chip calculates
 
 Two chips can give different answers for the same program, even if both use 16-bit numbers. They differ in what they do with results
-that are too large or too small, and in how often they round. [tools/chip.py](../tools/chip.py) finds that out with 58 small test
+that are too large or too small, and in how often they round. [tools/chip.py](../tools/chip.py) finds that out with 74 small test
 programs, and writes one file for each chip. A question can then just name the chip:
 
 ```python
@@ -71,7 +71,11 @@ With PyTorch 2.16, also for 16-bit numbers:
 - **`torch.compile` can hide a number that's too large.** It joins steps into one kernel, which reads 16-bit numbers and calculates in
   32 bits. So `(a * a) * c` gave 256 where PyTorch without it gave infinity, because `a * a` didn't fit in 16 bits. With a matrix multiply
   as one of the two steps, both gave infinity: the result in between was stored in 16 bits. So test a program the way it will run.
-  A question with this chip rounds after every step, and its answer says so.
+- **The search tries both ways for such a chip,** since the compiler decides where it stores a result: once rounding after every step, and
+  once keeping digits until a matrix multiply or the end. If the new version breaks either way, the answer is "broken", and it says
+  which way that was.
+- **The simulation fits.** We ran 13 small programs with ordinary and with large numbers, and compared 26 tables of 1,024 numbers with
+  what PyTorch gave, and as many with `torch.compile`. Every number was at most two 16-bit steps away, with infinity and NaN in the same places.
 - **The Intel GPU is more exact here than through OpenVINO,** where a matrix multiply rounds on the way and a written-out softmax was up to
   0.3% off.
 - **Not measured:** `torch.compile` on the Intel GPU. It needs Intel's `ocloc`, which this laptop doesn't have.

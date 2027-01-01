@@ -38,7 +38,8 @@ def pretend(**rules):
                         made.append(steps["sum"](made[reads[0]], axis=-1, keepdims=step == "total"))
                     else:
                         made.append(steps[step](*(made[i] for i in reads)))
-                answers[test["name"]] = np.asarray(made[-1])
+                with np.errstate(all="ignore"):
+                    answers[test["name"]] = np.asarray(made[-1]).astype(np.float16)
         np.savez(folder / "answers.npz", **answers)
         return chip.read(folder)[0][16]
 
@@ -55,6 +56,9 @@ def test_made_up():
     found = pretend(zero=("divide", "multiply"), zero_inputs=("sqrt",))
     assert found["divide"]["too small"] == "becomes 0" and found["add"]["too small"] == "keeps them"
     assert found["sqrt"]["tiny inputs"] == "taken as 0" and found["tiny between steps"]["rounds"] == "becomes 0 in between"
+    found, all_kept = (pretend(works=np.float32, stores=x) for x in (("matmul",), ()))
+    assert {x["rounds"] for k, x in found.items() if k.endswith("between steps")} == {"only at the end"}, found
+    assert found["large after a matmul"]["rounds"] == "after every step" and all_kept["large after a matmul"]["rounds"] == "only at the end"
     found = pretend(narrow=("matmul", "sum"))
     assert not found["matmul"]["rounded once at the end"] and found["matmul"]["digits while adding up"] < 14, found["matmul"]
     assert found["sum"]["2047 small numbers next to a large one"] != "counted", found["sum"]
@@ -74,6 +78,12 @@ def test_search():
     for name, answer in (("nvidia-gpu", 2050), ("intel-npu", 2050), ("intel-gpu", 2048)):
         q = search.load(QUESTION.format(name, "sum(a * b)"))
         assert q.calculate(q.real, "before", given) == answer, name
+    a, b = np.random.default_rng(0).normal(size=(2, 32, 32)).astype(np.float16)
+    both = [search.load(QUESTION.format("nvidia-gpu", x).replace('("n",)', '("n", "n")')) for x in ("a @ b", "einsum('ij,jk->ik', a, b)")]
+    x, y = (q.calculate(q.real, "after", {"a": a, "b": b}) for q in both)
+    once = (a.astype(np.float64) @ b.astype(np.float64)).astype(np.float16)
+    assert np.array_equal(y, once)  # NumPy's own einsum rounds on the way
+    assert (np.abs(x - y) <= np.spacing(np.abs(once))).all()  # a matrix multiply rounds to 32 bits first
     found = search.ask(QUESTION.format("intel-npu", "b @ a"))
     assert found["verdict"] == "nothing found" and "as measured on intel-npu" in found["rules"][0], found
     wrong = search.ask(QUESTION.format("no-such-chip", "b @ a"))
@@ -81,12 +91,23 @@ def test_search():
 
 
 def test_compiled():
-    """torch.compile keeps more digits between the steps of one kernel, so a * b may be too large there without harm."""
-    for name in ("nvidia-gpu-torch", "nvidia-gpu-torch-compile"):
-        text = QUESTION.format(name, "b * a * 0.001").replace("a @ b", "a * b * 0.001")
-        found = search.ask(text)
-        assert found["verdict"] == "wrong before too", found
-        assert ("the old version may be right" in found.get("not covered", "")) == name.endswith("compile"), found
+    """torch.compile keeps more digits until a result is stored, so a * b may be too large in between without harm."""
+    early, late, matmul = "sum(a * (b * 0.001))", "sum(a * b) * 0.001", "(a @ b) * 0.001"
+    for before, after, steps, compiled in (
+        (early, late, "broken", "broken"),  # one of the two ways is enough
+        (late, matmul, "wrong before too", "broken"),  # only the new version stores a result that's too large
+        (early, "sum((b * 0.001) * a)", "wrong before too", "wrong before too"),  # a tiny b * 0.001 becomes 0 in both
+    ):
+        for name, verdict in (("nvidia-gpu-torch", steps), ("nvidia-gpu-torch-compile", compiled)):
+            found = search.ask(QUESTION.format(name, after).replace("a @ b\n", before + "\n", 1))
+            assert found["verdict"] == verdict, (name, before, after, found)
+            if name.endswith("compile"):
+                ways = list(found["digits"].values())
+                assert (ways[0] == "broken") == (steps == "broken") and (ways[1] == "broken") == (after == matmul), found
+                assert ("depends on what the compiler does" in search.in_words(found)) == (verdict == "broken"), search.in_words(found)
+                assert "where the compiler cuts" in found["not covered"]
+            else:
+                assert "digits" not in found
 
 
 def test_rounding():

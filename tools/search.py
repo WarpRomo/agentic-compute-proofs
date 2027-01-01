@@ -21,6 +21,9 @@ without an import.
 The right answer is `before` in 64 bits. `after` runs with the chip's numbers and rules. An error that
 rounding the inputs would cause too isn't blamed on it.
 
+Some compilers keep more digits between steps, until they store a result. If that was measured on `chip`, both ways are tried, and
+one where the new version breaks is enough for "broken". The answer says if they differ.
+
 `sum(a * b)` rounds every product, and `a @ b` only the finished sum. That can decide whether an idea breaks, so
 write what the program really does. A question with `sum(a * b)` is tried both ways, and the answer says if they differ.
 
@@ -59,21 +62,22 @@ MEMORY = 2 * 1024**3
 
 # What a NumPy function is on a chip, for rules that only hold for some steps. Functions that only choose or copy have no entry
 STEPS = {"multiply": "multiply", "square": "multiply", "add": "add", "subtract": "subtract", "divide": "divide", "true_divide": "divide",
-         "matmul": "matmul", "dot": "matmul", "sum_of_products": "matmul", "sqrt": "sqrt", "sum": "sum", "mean": "sum", "cumsum": "sum",
+         "matmul": "matmul", "dot": "matmul", "einsum": "matmul", "sum_of_products": "matmul", "sqrt": "sqrt", "sum": "sum", "mean": "sum", "cumsum": "sum",
          **dict.fromkeys(("exp", "exp2", "log", "log2", "tanh", "sin", "cos", "power"), "exp")}  # fmt: skip
 
 
 class Chip(np.ndarray):
     """A table of a chip's numbers. Every result is rounded to its type, and may be turned into 0. `zero`, `zero_inputs` and
     `stop` are the steps that turn tiny results into 0, take tiny inputs as 0, and stop at the largest number. None: all steps.
-    `narrow` are the sums that are rounded after every number, and not only at the end."""
+    `stores` are the steps whose inputs and results are stored, if `works` is set. `narrow` are the sums that are rounded after every number, and not only at the end."""
 
     kind, zero_below, stops = np.float64, 0.0, False
     zero, zero_inputs, stop, narrow, notes = None, (), None, (), ()
+    wider, works, stores = False, None, ()  # a compiler may calculate in `works`, and round to `kind` only when it stores a result
 
     def __array_ufunc__(self, ufunc, method, *given, out=None, **more):
         step = STEPS.get(ufunc.__name__) if method == "__call__" else {"add": "sum"}.get(ufunc.__name__)
-        given = [self.without_tiny(self.plain(x), step) for x in given]
+        given = [self.without_tiny(self.plain(x, step), step) for x in given]
         with np.errstate(all="ignore"):
             if step in self.narrow and method in ("__call__", "reduce"):
                 found = one_by_one(*given, **more)
@@ -92,10 +96,18 @@ class Chip(np.ndarray):
         return x
 
     @classmethod
-    def plain(cls, x):
+    def rounded(cls, x, step=None):
+        """Numbers as the chip has them after this step."""
+        if cls.works is None or step in cls.stores:
+            x = x.astype(cls.kind)
+        return x.astype(cls.works or cls.kind)
+
+    @classmethod
+    def plain(cls, x, step=None):
         if isinstance(x, (np.ndarray, np.generic)):
             x = np.asarray(x).view(np.ndarray)
-            return x.astype(cls.kind) if x.dtype.kind == "f" else x
+            with np.errstate(all="ignore"):
+                return cls.rounded(x, step) if x.dtype.kind == "f" else x
         return x
 
     @classmethod
@@ -105,7 +117,7 @@ class Chip(np.ndarray):
         x = np.asarray(x).view(np.ndarray)
         if x.dtype.kind == "f":
             with np.errstate(all="ignore"):
-                x = x.astype(cls.kind)
+                x = cls.rounded(x, step)
                 if cls.zero is None or step in cls.zero:
                     x = np.where(np.abs(x) < cls.zero_below, np.copysign(cls.kind(0), x), x)
         return x.view(cls)
@@ -166,6 +178,8 @@ def on(chip, code):
         @functools.wraps(f)
         def g(*a, **k):
             step = STEPS.get(f.__name__)
+            if chip.works and step in chip.stores:
+                a = [chip.make(x, step) if isinstance(x, np.ndarray) else x for x in a]
             if step in chip.zero_inputs:
                 a = [chip.make(chip.without_tiny(chip.plain(x), step)) if isinstance(x, np.ndarray) else x for x in a]
             with np.errstate(all="ignore"):
@@ -175,6 +189,8 @@ def on(chip, code):
 
     names = {x: wrap(getattr(np, x)) for x in WORDS} | {"inf": np.inf, "nan": np.nan}
     names["sum_of_products"] = wrap(sum_of_products)
+    if "matmul" not in chip.narrow:  # NumPy's own rounds while adding up, and a matrix multiply doesn't
+        names["einsum"] = wrap(einsum)
     names |= {"np": types.SimpleNamespace(**names), "__builtins__": PYTHON | {"__import__": only_numpy}}
     exec(code, names)  # noqa: S102
     return names
@@ -196,6 +212,10 @@ class Joined(ast.NodeTransformer):
 
 def sum_of_products(a, b, *more, **named):
     return np.sum(np.multiply(Chip.in_64_bits(a), Chip.in_64_bits(b)), *more, **named)
+
+
+def einsum(*given, **named):
+    return np.einsum(*map(Chip.in_64_bits, given), **named)
 
 
 def joined(text):
@@ -223,7 +243,8 @@ def only_calculates(text):
     return compile(tree, "question", "exec")
 
 
-def load(text):
+def load(text, keeps=False):
+    """The question, ready to calculate. With `keeps`, the chip keeps more digits until a result is stored."""
     code = only_calculates(text)
     exact = type("Exact", (Chip,), {})
     names = on(exact, code)
@@ -239,7 +260,9 @@ def load(text):
         found = chips.settings(names["chip"], names["bits"])
         rules = {"zero_below": float(np.finfo(kind).tiny), "zero": found["zero"], "zero_inputs": found["zero inputs"],
                  "stops": bool(found["stops"]), "stop": found["stops"], "name": names["chip"], "narrow": found["adds in 16 bits"],
-                 "wider": found["more digits between steps"], "notes": found["not covered"]}  # fmt: skip
+                 "wider": found["more digits between steps"] and names["bits"] == 16, "notes": found["not covered"]}  # fmt: skip
+        if keeps:
+            rules |= {"works": np.float32, "stores": () if found["also after a matmul"] else ("matmul",)}
     else:
         rules = {"zero_below": float(names.get("zero_below", 0)), "stops": bool(names.get("stops_at_largest", False))}
     chip = type("Real", (Chip,), {"kind": kind, **rules})
@@ -281,7 +304,9 @@ class Question:
 
     def calculate(self, names, what, given):
         chip = self.chip if names is self.real else self.exact_chip
-        return np.asarray(names[what](**{k: chip.make(v.copy()) for k, v in given.items()}), float).view(np.ndarray)
+        found = np.asarray(names[what](**{k: chip.make(v.copy()) for k, v in given.items()})).view(np.ndarray)
+        with np.errstate(all="ignore"):
+            return (found.astype(chip.kind) if found.dtype.kind == "f" else found).astype(float)  # the answer is always stored
 
     def look(self, given):
         """None if the pass wouldn't act on this input, or what went wrong, which may be nothing."""
@@ -369,8 +394,8 @@ def example(q, given):
     return {"sizes": sizes, "inputs": {k: in_full(v.tolist()) for k, v in given.items()}} | out
 
 
-def search(text, seconds=30, tries=3000):
-    q, random, tried = load(text), np.random.default_rng(0), 0
+def search(text, seconds=30, tries=3000, keeps=False):
+    q, random, tried = load(text, keeps), np.random.default_rng(0), 0
     large = LARGE[q.bits]
     special = {
         "ordinary numbers": [],
@@ -381,13 +406,20 @@ def search(text, seconds=30, tries=3000):
         rules = [f"{q.bits}-bit numbers as measured on {q.chip.name}"]
         for which, change in ((q.chip.zero, f"below {q.chip.zero_below:g} become 0"), (q.chip.stop, f"that get too large become {np.finfo(q.chip.kind).max:.6g}")):
             rules += [f"results {change} in: {', '.join(sorted(which))}"] if which else []
-        rules += ["this chip may keep more digits between steps, but here every step is rounded"] if q.chip.wider else []
+        if q.chip.works:
+            rules += ["results are kept in 32 bits" + (", and only stored in 16 bits around a matrix multiply and at the end" if q.chip.stores else " until the end")]
+        elif q.chip.wider:
+            rules += ["every step is rounded"]
         rules += [f"every single addition is treated as rounded to {q.bits} bits in: {', '.join(sorted(q.chip.narrow))}"] if q.chip.narrow else []
     else:
         rules = [f"{q.bits}-bit numbers"] + ([f"results below {q.chip.zero_below:g} become 0"] if q.chip.zero_below else [])
         rules += [f"results that get too large become {np.finfo(q.chip.kind).max:.6g}"] if q.chip.stops else []
     about = {"rules": rules, "error allowed": q.error}
-    if more := [said for words, said in q.chip.notes if all(x in text for x in words)]:
+    more = [said for words, said in q.chip.notes if all(x in text for x in words)]
+    if q.chip.wider:
+        more.append("where the compiler cuts the program into kernels. If it cuts the new version in another place, a result may be rounded "
+                    "there that the old version kept")  # fmt: skip
+    if more:
         about["not covered"] = "; ".join(more)
     start, best = time.time(), None
     for i, (kind, numbers) in enumerate(special.items(), 1):
@@ -408,9 +440,6 @@ def search(text, seconds=30, tries=3000):
         if not too:
             given = q.simpler(given, time.time() + 5)
         found = q.look(given)
-        if too and q.chip.zero is not None and q.chip.wider:
-            said = "this chip can keep more digits between steps, so there the old version may be right and only the new one wrong"
-            about["not covered"] = "; ".join([*([about["not covered"]] if "not covered" in about else []), said])
         return {"verdict": "wrong before too" if too else "broken", "with": kind,
                 "input": {k: show(v) for k, v in given.items()}, "right": show(found["right"]),
                 "after": show(found["after"]), "before": show(found["before"]), "off by": found["off"],
@@ -440,12 +469,19 @@ def limit_memory():
 
 
 def both_ways(text):
-    """The answer to the question as it's written, and what changes if its sums of products are matrix multiplies."""
-    other = joined(text)
-    found = search(text, 20 if other else 30)
-    if other and found["verdict"] != "error":
-        found["as a matrix multiply"] = search(other, 20)["verdict"]
-    return found
+    """The answer to the question as it's written, and what changes if its sums of products are matrix multiplies, or if the
+    chip keeps more digits between steps. Some chips do that in one place and not in another, so both count."""
+    other, wider = joined(text), load(text).chip.wider
+    found = search(text, {0: 30, 1: 20, 2: 14}[bool(other) + wider])
+    if found["verdict"] == "error":
+        return found
+    more = {"as a matrix multiply": search(other, 14 if wider else 20)["verdict"]} if other else {}
+    if wider:
+        kept = search(text, 14 if other else 20, keeps=True)
+        more["digits"] = {"every step is rounded": found["verdict"], "more digits are kept": kept["verdict"]}
+        if kept["verdict"] == "broken" != found["verdict"]:
+            found = kept
+    return found | more
 
 
 def answer(text, queue):
@@ -470,11 +506,17 @@ def ask(text, seconds=60):
 
 
 def differs(x):
-    other = x.get("as a matrix multiply", x["verdict"])
-    if (other == "broken") == (x["verdict"] == "broken"):
-        return ""
-    said = "it breaks" if other == "broken" else "we found no input where only the new version is wrong"
-    return f"The answer depends on how sum(a * b) is done. If it's one matrix multiply, a @ b, {said}."
+    """What else the answer depends on, in words."""
+    said = {True: "it breaks", False: "we found no input where only the new version is wrong"}
+    digits, lines = x.get("digits", {}), []
+    first = digits.get("every step is rounded", x["verdict"])
+    other = x.get("as a matrix multiply", first)
+    if (other == "broken") != (first == "broken"):
+        lines.append(f"The answer depends on how sum(a * b) is done. If it's one matrix multiply, a @ b, {said[other == 'broken']}.")
+    if len({v == "broken" for v in digits.values()}) == 2:
+        lines.append("The answer depends on what the compiler does between steps. " +
+                     " ".join(f"If {k}, {said[v == 'broken']}." for k, v in digits.items()))  # fmt: skip
+    return "\n".join(lines)
 
 
 def in_words(x):

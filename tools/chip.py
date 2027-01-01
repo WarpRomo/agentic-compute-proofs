@@ -151,6 +151,11 @@ def tests(folder, kinds=(16, 32)):
             x[::2] *= random.uniform(0, 1, x[::2].shape)
             x[:, 0] = 0
             add("softmax written out", bits, [x], ["exp", 0], ["total", 1], ["divide", 1, 2])
+        # A matrix multiply that only multiplies each column by one number, and then a step. Is the result in between stored?
+        for bits in kinds:
+            root, n = np.sqrt(limits(bits)[0]), LONG
+            columns, c = np.diag(2.0 ** random.uniform(0.6, 0.9, n) * root), random.uniform(1, 2, (n, n)) / root
+            add("large after a matmul", bits, [2.0 ** random.uniform(0.6, 0.9, (n, n)) * root, columns, c], ["matmul", 0, 1], ["multiply", 3, 2])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "tests.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
     np.savez(folder / "inputs.npz", **inputs)
@@ -223,6 +228,7 @@ def outcome(values, most):
 def between(name, bits, given, got):
     """Does a program of two steps round after the first one?"""
     a, b, c = given
+    b = np.diagonal(b) if name.endswith("matmul") else b
     most, tiny, _, _ = limits(bits)
     first, second = ("add", "subtract") if name.startswith("digits") else ("multiply", "multiply")
     with np.errstate(all="ignore"):
@@ -308,7 +314,7 @@ def read(folder):
                         gone = kept * 0
                 near = [bool(np.allclose(got, v, rtol=0.01, atol=0)) for v in (kept, gone)]
                 rules.setdefault(step, {})["tiny inputs"] = "counted" if near[0] else "taken as 0" if near[1] else "sometimes taken as 0"
-            elif name.endswith("between steps"):
+            elif name.endswith(("between steps", "after a matmul")):
                 rules[name] = between(name, bits, given, answers[x["name"]])
         for way in ("matmul", "sum of products", "sum"):
             got = products(bits, answers, inputs, way) | long_sums(bits, answers, way)
@@ -354,6 +360,7 @@ def settings(name, bits):
         "zero": zero,
         "adds in 16 bits": few,
         "more digits between steps": between == {"only at the end"},
+        "also after a matmul": rules.get("large after a matmul", {}).get("rounds") == "only at the end",
         "relative error": max(v["relative error"] for k, v in steps.items() if k in ONE and k != "exp"),
         "not covered": notes,  # (if a question has all these words, a sentence)
         "zero inputs": {k for k, v in steps.items() if v.get("tiny inputs", "counted") != "counted"},
