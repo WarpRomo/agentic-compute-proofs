@@ -17,19 +17,21 @@ A question is a small Python file, or a .md file with one ```python block:
         weight = exp(score - top(score, "key"))
         return total(weight * value, "key") / total(weight, "key")
 
-It can use + - * / and exp, sqrt, abs, square, maximum(a, b), total(x, loop), top(x, loop) for the largest,
-dot(x, y, loop) for a sum whose products aren't rounded first, and known(x, lo, hi, size) for a fact about
-the exact x that the ranges don't show. afresh(x) says that the error of x counts as a part of x itself from here
-on, and not of larger numbers that cancelled on the way. Try it if the limit is large. `softmax(score, value, loop)` and `row_size(x, loop, least)` bring their
-facts along, with proofs.
+It can use + - * / and exp, sqrt, abs, square, maximum(a, b), total(x, loop), top(x, loop) for the largest, and
+dot(x, y, loop) for a sum whose products aren't rounded first. It recognises averages such as softmax by itself.
+- row_size(x, loop, least) is sqrt(mean(x * x) + least * least), safe from overflow.
+- afresh(x): from here on, the error of x counts as a part of x itself, and not of larger numbers that cancelled
+  on the way. Try it if the limit is large.
+- known(x, lo, hi, size) is a fact about the exact x that the ranges don't show. It is tested, not proved.
 
-Answers: PROVED is a limit for every input in the ranges. BROKEN is an input that is further off than `within`.
-NOT SETTLED is everything else, and says which step stopped it. ERROR means it couldn't be read. The limit holds for a chip that rounds as said
-above, and only if this kernel is the one that runs. Nobody has proved the facts you give with known().
+PROVED is a limit for every input in the ranges. BROKEN is an input that is further off than `within`. NOT SETTLED
+is everything else, and says which step stopped it. ERROR means it couldn't be read. The limit holds for a chip
+that rounds as said above, and only if this kernel is the one that runs.
 """
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -79,19 +81,21 @@ class Step:
 
     def __init__(self, q, text, run, *parts, says=""):
         self.q, self.text, self.run, self.parts, self.says = q, text, run, parts, says
-        self.library = self.fact = None  # for kernels from Model/RoundedKernels.lean, and for known()
+        self.library = self.fact = self.seen = None  # for row_size, for known(), and for facts that we recognise
+
+        self.word, *self.more = text.split()
 
     def __add__(self, b):
         return self.q.two("add", self, b, np.add, "+")
 
     def __sub__(self, b):
-        return self.q.two("sub", self, b, np.subtract, "-")
+        return self.q.minus(self, self.q.step(b))
 
     def __mul__(self, b):
-        return self.q.two("mul", self, b, np.multiply, "*")
+        return self.q.times(self, self.q.step(b))
 
     def __truediv__(self, b):
-        return self.q.two("div", self, b, np.divide, "/")
+        return self.q.divide(self, self.q.step(b))
 
     def __radd__(self, a):
         return self.q.step(a) + self
@@ -117,10 +121,56 @@ class Step:
         return self.q.abs(self)
 
 
+def under(step):
+    """The step itself, below roundings and facts, which don't change its exact value or size."""
+    while step.word in ("round", "known"):
+        step = step.parts[0]
+    return step
+
+
+def same(a, b):
+    """Surely the same exact value."""
+    a, b = under(a), under(b)
+    plain = lambda step: [x for x in step.text.split() if x not in ("chip", "adding", "forExp", "unrounded")]
+    return a is b or plain(a) == plain(b) and len(a.parts) == len(b.parts) and all(map(same, a.parts, b.parts))
+
+
+def reciprocal(step):
+    """The step y, if this is 1 / y."""
+    step = under(step)
+    return under(step.parts[1]) if step.word == "div" and under(step.parts[0]).text == f"const {lean(1)}" else None
+
+
+def quotient(step):
+    """(a, y, False) for a / y, and (a, y, True) for a * (1 / y)."""
+    if step.word == "div":
+        return step.parts[0], under(step.parts[1]), False
+    if step.word == "mul" and (below := reciprocal(step.parts[1])):
+        return step.parts[0], below, True
+    return None
+
+
+def never_below_0(step):
+    """Surely not below 0, and nothing cancels on the way. Lean checks it again."""
+    word, parts = step.word, step.parts
+    if word in ("input", "const"):
+        return not step.text.split()[1 + (word == "input")].startswith("(-")
+    if word in ("square", "abs"):
+        return nothing_cancels(parts[0])
+    return word in ("exp", "sqrt") or word not in ("sub", "afresh") and all(map(never_below_0, parts[:1] if word == "known" else parts))
+
+
+def nothing_cancels(step):
+    word, parts = step.word, step.parts
+    if word in ("input", "const"):
+        return True
+    return word in ("round", "abs", "mul", "div", "square") and all(map(nothing_cancels, parts)) or never_below_0(step)
+
+
 class Question:
     def __init__(self, path):
         self.given = {}
-        words = "afresh exp sqrt abs square maximum total top dot known softmax row_size".split()
+        words = "afresh exp sqrt abs square maximum total top dot known row_size".split()
         space = {name: getattr(self, name) for name in words} | {"__builtins__": tests.PYTHON}
         exec(tests.only_calculates(Path(path).read_text(encoding="utf-8")), space)  # noqa: S102
         for name in ("loops", "inputs", "kernel"):
@@ -142,6 +192,7 @@ class Question:
         self.plain = Rule(bits, zero, name="chip")
         self.adding = Rule(sums, zero if sums == bits else 0, name="adding")
         self.for_exp = Rule(bits, zero, space.get("exp_error"), name="forExp")
+        self.looking = True  # for averages and the like
         self.axes, self.facts, self.exact = list(self.loops), [], set(space.get("exact", ()))  # loops that always have all steps
         self.ranges = space["inputs"]
         steps = [self.input(i, name, *said) for i, (name, said) in enumerate(self.ranges.items())]
@@ -204,6 +255,9 @@ class Question:
         a, at = self.step(a), self.axes.index(loop)
         rule, most, deep = self.adding, self.loops[loop], self.deep.get(loop, self.loops[loop])
 
+        if self.share_of(under(a), at, 1) and not self.share_of(under(a), at, 0):
+            a = self.turned(a)
+
         def run(given, chip, a):
             a = self.wide(given, a, at)
             if not chip:
@@ -212,7 +266,7 @@ class Question:
                 return rule.store(np.take(np.cumsum(a, at, dtype=rule.kind), [-1], at))
 
         added = Step(self, f"sum {rule.name} {at} {most} {deep} {{0}}", run, a, says=says or f"total({a.says})")
-        return added if rule.kind is self.plain.kind else self.rounded(self.plain, added)
+        return self.summed(added if rule.kind is self.plain.kind else self.rounded(self.plain, added), a, at)
 
     def dot(self, a, b, loop):
         a, b = self.step(a), self.step(b)
@@ -231,28 +285,19 @@ class Question:
         self.facts.append((inner, lo, hi, size, f"{a.says} is between {lo} and {hi}, and its size at most {size}"))
         return self.rounded(self.plain, fact) if rounds else fact
 
-    # ---- kernels from Model/RoundedKernels.lean, whose facts are proved
+    # ---- kernels that bring their facts along, with proofs
 
-    def from_library(self, step, text, claim, *parts):
-        """`step` is this kernel from the library. Lean checks that it is the same."""
-        step.library = text, claim, parts
+    def from_library(self, step, text, *parts):
+        """`step` is this kernel from Model/RoundedKernels.lean. Lean checks that it is the same."""
+        step.library = text, parts
         return step
-
-    def softmax(self, score, value, loop):
-        score, value, n, at = self.step(score), self.step(value), self.loops[loop], self.axes.index(loop)
-        below = self.fact_from("-(2 * Rounding.sizeOf {1})", "0", "2 * Rounding.sizeOf {1}", self.exactly(score - self.top(score, loop)), score)
-        weight = self.exp(self.rounded(self.plain, below))
-        added = self.fact_from("1", f"({n} : ℕ)", f"({n} : ℕ)", self.again(self.total(weight, loop)))
-        average = self.exactly(self.again(self.dot(weight, value, loop)) / added)
-        found = self.rounded(self.plain, self.fact_from("-Rounding.sizeOf {1}", "Rounding.sizeOf {1}", "Rounding.sizeOf {1}", average, value))
-        text = f"softmax chip forExp adding {at} {n} {self.deep.get(loop, n)} {{0}} {{1}}"
-        return self.from_library(found, text, "softmax_facts", score, value)
 
     def row_size(self, x, loop, least):
         if self.plain.store(least) != least or least <= 0:
             raise TypeError("least has to be a number that the chip stores exactly, like 2**-8")
         x, n, at, number = self.afresh(x), self.loops[loop], self.axes.index(loop), lean(least)
         self.exact.add(loop)
+        self.looking = False
         least = self.step(least)
         largest = self.maximum(self.top(self.abs(x), loop), least)
         small = self.rounded(self.plain, self.fact_from("-1", "1", "1", self.exactly(x / largest)))
@@ -261,7 +306,8 @@ class Question:
         mean = self.exactly(self.again(self.total(self.square(small), loop)) / count + self.square(rest))
         mean = self.rounded(self.plain, self.fact_from(f"1 / ({n} : ℕ)", "2", "2", mean))
         text = f"scaledRowSize chip adding {at} {n} {self.deep.get(loop, n)} {number} (afresh {{0}})"
-        return self.from_library(largest * self.sqrt(mean), text, "row_size_facts", *x.parts)
+        self.looking = True
+        return self.from_library(largest * self.sqrt(mean), text, *x.parts)
 
     def afresh(self, a):
         a = self.step(a)
@@ -279,6 +325,77 @@ class Question:
     def again(self, a):
         """Round a sum to the chip's numbers, if `total` hasn't done that already."""
         return a if a.text.startswith("round") else self.rounded(self.plain, a)
+
+    # ---- averages and the like, which ranges alone don't show. tools/Rounding.lean has the proofs
+
+    def seeing(self, lemma, at, step, *about, times=False):
+        """A proved fact about the exact value of `step`, in a kernel that uses it without saying so."""
+        low, high, size = {
+            "below": ("Rounding.lowOf {0}", "0", "Rounding.sizeOf {0}"),
+            "from_one": ("1", "Rounding.highOf {0}", "Rounding.sizeOf {0}"),
+            "from_least": ("Rounding.lowOf {1}", "Rounding.highOf {0}", "Rounding.sizeOf {0}"),
+            "share": ("0", "1", "1"),
+        }.get(lemma, ("-Rounding.sizeOf {2}", "Rounding.sizeOf {2}", "Rounding.sizeOf {2}"))
+        found = self.fact_from(low, high, size, step, *about)
+        found.seen = lemma, at, about, times
+        return found
+
+    def minus(self, a, b):
+        step, top = self.two("sub", a, b, np.subtract, "-"), under(b)
+        if self.looking and top.word == "top" and same(top.parts[0], a):
+            return self.rounded(self.plain, self.seeing("below", top.more[0], self.exactly(step), a))
+        return step
+
+    def turned(self, a):
+        """The same product with its sides swapped."""
+        return Step(self, a.text, a.run, *(reversed(a.parts) if a.word == "mul" else map(self.turned, a.parts)), says=a.says)
+
+    def share_of(self, product, at, side):
+        """(the weight w, is it a product), if this side of a product is w divided by the sum of all w."""
+        if product.word == "mul" and (found := quotient(under(product.parts[side]))):
+            weight, below, times = found
+            if below.word == "sum" and below.more[1] == str(at) and same(below.parts[0], weight) and never_below_0(weight):
+                return weight, times
+        return None
+
+    def summed(self, step, a, at):
+        if not self.looking:
+            return step
+        weight, score = under(a), None
+        if weight.word == "exp":
+            score = under(weight.parts[0])
+        if score and score.word == "sub" and (top := under(score.parts[1])).word == "top":
+            if top.more[0] == str(at) and same(top.parts[0], score.parts[0]):
+                return self.seeing("from_one", at, step, score.parts[0])
+        if share := self.share_of(weight, at, 0):
+            return self.seeing("average_of_shares", at, step, share[0], weight.parts[1], times=share[1])
+        return self.seeing("from_least", at, step, a) if never_below_0(a) else step
+
+    def divide(self, a, b):
+        return self.over(self.two("div", a, b, np.divide, "/"))
+
+    def times(self, a, b):
+        if reciprocal(a) and not reciprocal(b):
+            a, b = b, a
+        return self.over(self.two("mul", a, b, np.multiply, "*"))
+
+    def over(self, step):
+        """A division, or a product with 1 / something."""
+        if not self.looking or not (found := quotient(step)):
+            return step
+        a, below, times = found
+        if below.word != "sum" or not never_below_0(below.parts[0]):
+            return step
+        lemma, above, weight, at = None, under(a), below.parts[0], below.more[1]
+        if same(a, weight):
+            lemma, about = "share", [a]
+        elif above.word == "sum" and above.more[1] == at and (product := under(above.parts[0])).word == "mul":
+            if same(product.parts[1], weight) and not same(product.parts[0], weight):
+                a = self.turned(a)
+                step, product = Step(self, step.text, step.run, a, step.parts[1], says=step.says), under(under(a).parts[0])
+            if same(product.parts[0], weight):
+                lemma, about = "average", product.parts
+        return self.rounded(self.plain, self.seeing(lemma, at, self.exactly(step), *about, times=times)) if lemma else step
 
     # ---- numbers
 
@@ -378,22 +495,27 @@ def search(q, seconds):
     return worst, best, tried, wrong
 
 
-def rule_files(names):
+def rule_files(names=("rounding", "ranges", "average_facts", "row_size_facts")):
     """The finished proofs as compiled files. Made once, then again only if something changed."""
     lean, path = check.lean_home()
     texts = [(check.HOME / "claims" / n / f).read_bytes() for n in names for f in ("Claim.lean", "Proof.lean")]
     texts += [(check.HOME / "Model" / f"{f}.lean").read_bytes() for f in ("Rounding", "RoundedKernels")]
+    texts += [(check.HOME / "tools/Rounding.lean").read_bytes(), inspect.getsource(rule_files).encode()]
     folder = WORK / hashlib.sha256(b"".join(texts)).hexdigest()[:16]
     if not (folder / "done").exists():
         folder.mkdir(parents=True, exist_ok=True)
         files = []
-        for name in names:  # two claims can't both be called Claim, so each gets its own name here
+        for name in names:
             for file in ("Claim", "Proof"):
                 text = (check.HOME / "claims" / name / f"{file}.lean").read_text(encoding="utf-8")
-                text = re.sub(r"\bClaim\b", f"Claim_{name}", text)
-                text = re.sub(r"\btheorem proof\b", f"theorem proof_{name}", text)
+                # agents choose the same names for their lemmas, so everything a file declares gets its own ending
+                made = re.findall(r"^(?:@\[.*?\]\s*)?(?:private |noncomputable )*(?:theorem|lemma|def|abbrev|structure|inductive)\s+([\w']+)", text, re.MULTILINE)
+                for word in {"Claim", *made}:
+                    text = re.sub(rf"(?<![\w'.]){re.escape(word)}(?![\w'])", f"{word}_{name}", text)
                 files.append(f"{file}_{name}")
                 (folder / f"{files[-1]}.lean").write_text(text, encoding="utf-8")
+        files.append("Rounding")
+        (folder / "Rounding.lean").write_text((check.HOME / "tools/Rounding.lean").read_text(encoding="utf-8"), encoding="utf-8")
         problem, _ = check.compile_files(folder, files, 900, lean, path)
         if problem:
             raise SystemExit(problem)
@@ -415,51 +537,80 @@ def in_lean(q):
 
 def conditions(q, names):
     """What the answer rests on, and a proof for each step that it `Fits` if they hold."""
-    lines = ["/-- Everything this answer rests on, besides how the chip rounds. -/", "structure Conditions (g : Given) : Prop where"]
+    loops = range(len(q.loops))
+    inside = " ∧ ".join(f"at_ {i} < g.count {i}" for i in loops)
+    lines = ["/-- `at_` says which step of each loop we look at. -/", f"def Inside (g : Given) (at_ : ℕ → ℕ) : Prop := {inside}", ""]
+    for i in loops:
+        keeps = ", ".join("by simpa [Inside] using h" if i == j else f"by simpa [Inside] using k{'.2' * j}{'.1' if j < len(loops) - 1 else ''}" for j in loops)
+        lines += [f"theorem inside{i} {{g : Given}} {{at_ : ℕ → ℕ}} (k : Inside g at_) (i : ℕ) (h : i < g.count {i}) :",
+                  f"    Inside g (Function.update at_ {i} i) := {f'⟨{keeps}⟩' if len(loops) > 1 else keeps}", ""]  # fmt: skip
+    lines += ["/-- Everything this answer rests on, besides how the chip rounds. -/", "structure Conditions (g : Given) : Prop where"]
     for i, (name, (lo, hi, *_)) in enumerate(q.ranges.items()):
-        lines += [f"  /-- {name} -/", f"  input{i} : ∀ at_, (({lean(lo)} : ℚ) : ℝ) ≤ g.value {i} at_ ∧ g.value {i} at_ ≤ (({lean(hi)} : ℚ) : ℝ)"]
+        lines += [f"  /-- {name} -/", f"  input{i} : ∀ at_, Inside g at_ → (({lean(lo)} : ℚ) : ℝ) ≤ g.value {i} at_ ∧ g.value {i} at_ ≤ (({lean(hi)} : ℚ) : ℝ)"]
     for i, (name, n) in enumerate(q.loops.items()):
         lines += [f"  /-- steps of the loop {name} -/", f"  some{i} : 0 < g.count {i}"]
         lines += [f"  most{i} : g.count {i} {'=' if name in q.exact else '≤'} {n}"]
     for i, (step, lo, hi, size, says) in enumerate(q.facts):
         x = f"g {names[id(step)]} at_"
         low, high, most = (f"(({lean(k)} : ℚ) : ℝ)" for k in (lo, hi, size))
-        lines += [f"  fact{i} : ∀ at_, {low} ≤ exact {x} ∧ exact {x} ≤ {high} ∧ size {x} ≤ {most}"]
+        lines += [f"  fact{i} : ∀ at_, Inside g at_ → {low} ≤ exact {x} ∧ exact {x} ≤ {high} ∧ size {x} ≤ {most}"]
     lines.append("")
     done = set()
+
+    def fits(part):
+        return f"fits_{names[id(part)]} g c at_ k"
+
+    def in_loop(part, i):
+        """The same in every step of loop number i."""
+        return f"(fun i h => fits_{names[id(part)]} g c _ (inside{i} k i h))"
 
     def visit(step):
         if id(step) in done:
             return
         done.add(id(step))
-        me, at = names[id(step)], lambda part, where="at_": f"fits_{names[id(part)]} g c {where}"
-        claim = f"theorem fits_{me} (g : Given) (c : Conditions g) (at_ : ℕ → ℕ) : Fits g {me} at_ :="
+        me = names[id(step)]
+        claim = f"theorem fits_{me} (g : Given) (c : Conditions g) (at_ : ℕ → ℕ) (k : Inside g at_) : Fits g {me} at_ :="
         if step.library:
-            text, name, parts = step.library
-            for part in parts:
-                visit(part)
-            i, holes = text.split()[4 if name == "softmax_facts" else 3], 8 if name == "softmax_facts" else 7
-            facts = [f"(fun i _ => {at(part, '_')})" for part in parts] + ["(by decide +kernel)"] * len(parts)
-            start = [f"c.some{i}", f"c.most{i}"] if name == "softmax_facts" else ["(by norm_num)", f"c.most{i}", "(by norm_num)"]
-            proof = f"(proof_{name} {'_ ' * holes}g at_ {' '.join(start + facts)})" + (".1" if name == "row_size_facts" else "")
-            lines.append(f"theorem same_{me} : {me} = {text.format(*(names[id(p)] for p in parts))} := rfl")
-            lines.append(f"{claim} by\n  rw [same_{me}]\n  exact {proof}")
+            text, (x,) = step.library
+            visit(x)
+            i, name = text.split()[3], text.format(names[id(x)])
+            lines.append(f"theorem same_{me} : {me} = {name} := rfl")
+            lines.append(f"{claim} by\n  rw [same_{me}]\n  exact (proof_row_size_facts _ _ _ _ _ _ _ g at_ (by norm_num) c.most{i} "
+                         f"(by norm_num) (c.most{i} ▸ {in_loop(x, i)}) (by decide +kernel)).1")  # fmt: skip
             return
         for part in step.parts:
             visit(part)
-        word, *more = step.text.split()
-        inside = [at(p) for p in step.parts]
-        if word == "input":
-            proof = f"c.input{more[0]} at_"
+        word, more = step.word, step.more
+        inside = [fits(p) for p in step.parts]
+        if step.seen:
+            lemma, i, about, times = step.seen
+            inner, w = names[id(step.parts[0])], names[id(about[0])]
+            at_step = "k" + ".2" * int(i) + (".1" if int(i) < len(loops) - 1 else "")
+            good, found = "(by decide +kernel)", "(by decide +kernel)"
+            given = {
+                "below": f"(s := {w}) {{}} {found} {at_step} rfl",
+                "from_one": f"(s := {w}) {{}} {found} c.some{i} rfl",
+                "from_least": f"(w := {w}) {{}} {found} c.some{i} {in_loop(about[0], i)} {good} rfl",
+                "share": f"(w := {w}) {{}} {at_step} {in_loop(about[0], i)} {good} rfl rfl",
+            }.get(lemma)
+            if not given:
+                given = f"(w := {w}) (v := {names[id(about[1])]}) {{}} c.some{i} {in_loop(about[0], i)} {good} {in_loop(about[1], i)} {found} rfl rfl"
+            if times and lemma == "average_of_shares":
+                lemma += "_times"
+            elif times:
+                given = given.removesuffix("rfl rfl") + "(times _ _) (times_size _ _)"
+            proof = f"{lemma} (p := {inner}) (loop := {i}) {given.format(f'({inside[0]})')}"
+        elif word == "input":
+            proof = f"c.input{more[0]} at_ k"
         elif word == "const":
             proof = "trivial"
         elif word == "sum":
             i = more[1]
-            proof = f"⟨{'le_of_eq ' if q.axes[int(i)] in q.exact else ''}c.most{i}, fun _ _ => {at(step.parts[0], '_')}⟩"
+            proof = f"⟨{'le_of_eq ' if q.axes[int(i)] in q.exact else ''}c.most{i}, {in_loop(step.parts[0], i)}⟩"
         elif word == "top":
-            proof = f"⟨c.some{more[0]}, fun _ _ => {at(step.parts[0], '_')}⟩"
+            proof = f"⟨c.some{more[0]}, {in_loop(step.parts[0], more[0])}⟩"
         elif word == "known":
-            proof = f"⟨{inside[0]}, c.fact{step.fact} at_⟩"
+            proof = f"⟨{inside[0]}, c.fact{step.fact} at_ k⟩"
         else:
             proof = inside[0] if len(inside) == 1 else f"⟨{', '.join(inside)}⟩"
         lines.append(f"{claim} {proof}")
@@ -471,12 +622,11 @@ def conditions(q, names):
 def prove(q):
     """What Lean says: {"limit", "rel", "size", "abs", "lean"} or {"stopped at"}."""
     steps = q.steps()
-    library = sorted({s.library[1] for s in steps if s.library})
-    lines = [f"import Proof_{name}" for name in ["rounding", *library]]
+    lines = [f"import {name}" for name in ("Proof_rounding", "Proof_row_size_facts", "Rounding")]
     lines += ["import Model.RoundedKernels", "open ComputeProofs Rounding Program", ""]
     defined, names, ask = in_lean(q)
     lines += defined
-    folder = rule_files(["rounding", *library])
+    folder = rule_files()
     lean_, path = check.lean_home()
     path += os.pathsep + str(folder)
     with tempfile.TemporaryDirectory() as own:
@@ -497,14 +647,15 @@ def prove(q):
         lines += conditions(q, names)
         lines += [f"""/-- Whatever a chip like this answers, it is at most this far off. The second part says it as a part of the
 result's size, which is |result| if nothing cancels. -/
-theorem answer (g : Given) (c : Conditions g) (at_ : ℕ → ℕ) (v : ℝ) (run : Runs g kernel at_ v) :
+theorem answer (g : Given) (c : Conditions g) (at_ : ℕ → ℕ) (k : Inside g at_) (v : ℝ)
+    (run : Runs g kernel at_ v) :
     |v - exact g kernel at_| ≤ (({lean(short)} : ℚ) : ℝ) ∧
     |v - exact g kernel at_| ≤ (({lean(rel)} : ℚ) : ℝ) * size g kernel at_ + (({lean(more)} : ℚ) : ℝ) := by
   have h : ∃ a, limits kernel = some a ∧ {facts} := by
     have : (limits kernel).any (fun a => decide ({facts})) = true := by decide +kernel
     simpa [Option.any_eq_true] using this
   obtain ⟨a, h1, h2, h3, h4⟩ := h
-  have h5 := (proof_rounding kernel g at_ v a (fits_{names[id(q.result)]} g c at_) run h1).2
+  have h5 := (proof_rounding kernel g at_ v a (fits_{names[id(q.result)]} g c at_ k) run h1).2
   exact ⟨h5.2.trans (by exact_mod_cast h2), h3 ▸ h4 ▸ h5.1⟩
 """]
         (own / "Answer.lean").write_text("\n".join(lines), encoding="utf-8")

@@ -52,7 +52,8 @@ work on aren't published yet. One more agent proved only a weaker version of a c
 | If the formula of the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](claims/masked_blocks/Proof.lean) | 1 |
 | Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, infinity and NaN | [**Proved**](claims/skip_blocks/Proof.lean) | 1 |
 | For any kernel built from a fixed set of steps, our calculation of how far off rounding can make it is right | [**Proved**](claims/rounding/Proof.lean) | 1 |
-| The facts that this calculation needs about softmax | [**Proved**](claims/softmax_facts/Proof.lean) | 1 |
+| The ranges it finds for a kernel's exact values are right too | [**Proved**](claims/ranges/Proof.lean) | 1 |
+| The facts it needs about averages and softmax, which ranges alone don't show | [**Proved**](claims/average_facts/Proof.lean) | 1 |
 | The facts it needs about the size of a row, if it is divided by its largest number first | [**Proved**](claims/row_size_facts/Proof.lean) | 1 |
 | The same facts, if the row comes from large numbers that cancelled | [**Broken**](claims/row_size_cancelled/Proof.lean) | 1 |
 | A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](claims/running_skip/Proof.lean) | 1 |
@@ -82,7 +83,9 @@ loops = {"key": 1024, "d": 64}            # at most this many steps
 inputs = {"q": (-1, 1, "d"), "k": (-1, 1, "key", "d"), "v": (-1, 1, "key")}
 
 def kernel(q, k, v):
-    return softmax(dot(q, k, "d") / 8, v, "key")
+    score = dot(q, k, "d") / 8
+    weight = exp(score - top(score, "key"))        # top: the largest score
+    return dot(weight, v, "key") / total(weight, "key")
 ```
 
 | Kernel, in 16-bit numbers | Proved: never off by more than | Worst we found |

@@ -1,0 +1,5 @@
+says = "The range that the calculation finds for a kernel is right: the exact value is never outside it. The same for its size, which counts as if nothing cancelled."
+numbers = "real numbers"
+assumes = ["Inputs are in the ranges given, and facts marked `known` are true."]
+not_covered = "Rounding: this claim is only about exact numbers. `rounding` covers the rest."
+from = "needed to recognise averages in kernels that agents write"

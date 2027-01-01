@@ -1,5 +1,0 @@
-says = "In softmax attention that takes the largest score off first, the weights add up to at least 1 and at most the number of keys, and the answer is never further from 0 than the values can be. Scores and values may come from any program that `limits` has a limit for."
-numbers = "real numbers"
-assumes = ["At least one key, and no masked keys."]
-not_covered = "Rounding: this claim is only about exact numbers. `rounding` covers the rest."
-from = "needed to work out how far off softmax can be"

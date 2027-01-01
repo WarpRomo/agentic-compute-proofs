@@ -6,4 +6,5 @@ within = 0.02
 
 
 def kernel(score, value):
-    return softmax(score, value, "key")
+    weight = exp(score - top(score, "key"))
+    return dot(weight, value, "key") / total(weight, "key")

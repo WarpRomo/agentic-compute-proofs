@@ -1,0 +1,5 @@
+says = "An average with weights that are never below 0 is no further from 0 than its values can be, the weights e^(score - largest score) add up to at least 1, and three simpler facts of this kind. For weights, values and scores made by any kernel."
+numbers = "real numbers"
+assumes = ["At least one step in the loop.", "The calculation finds a range for the weights and the values, and the weights can't be below 0."]
+not_covered = "Rounding: this claim is only about exact numbers. `rounding` covers the rest."
+from = "agents write their own softmax, and the calculation has to see that it's an average"

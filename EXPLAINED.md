@@ -162,7 +162,7 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 
 **[Proved](claims/rounding/Claim.lean), once, for every kernel built from these steps:** plus, minus, times, divide, square, root, exp, largest, absolute value, and sums over loops in any order. So a new kernel needs no new proof. Lean only has to work out its number, and that's what `tools/rounding.py` asks it to do. If a step could overflow or divide by 0, there is no number, and it says which step.
 
-**What ranges can't show:** in softmax, the weights add up to at least 1, as the largest score gets weight exp(0) = 1. The calculation can't see that, so it is [a separate fact with a proof](claims/softmax_facts/Claim.lean), for scores made by any kernel. Facts that you add yourself with `known` are only tested. The answer lists them as assumed.
+**What ranges can't show:** softmax is an average, so its answer can't be larger than the largest value. The calculation only looks at ranges, so it can't see that. `tools/rounding.py` recognises averages, also with the weights divided first or the factors swapped, and uses [proved facts](claims/average_facts/Claim.lean) about them. Facts that you add yourself with `known` are only tested. The answer lists them as assumed.
 
 **What an agent corrected:** we claimed a similar fact about the size of a row, for any row. [It's false](claims/row_size_cancelled/Proof.lean): if the row comes from large numbers that cancelled, its errors are still relative to those. Now the calculation first counts the error again, relative to the row itself (`afresh`), and [the fact holds](claims/row_size_facts/Claim.lean).
 

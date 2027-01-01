@@ -47,6 +47,28 @@ def test_questions():
         assert not found["facts"]
 
 
+# the same softmax, as different people may write it: each needs a fact that the ranges don't show
+WAYS = [
+    "w = exp(s - top(s, 'key'))\n    return total(w * v, 'key') / total(w, 'key')",
+    "w = exp(s - top(s, 'key'))\n    return total(v * w, 'key') / total(w, 'key')",
+    "w = exp(s - top(s, 'key'))\n    p = w / total(w, 'key')\n    return total(p * v, 'key')",
+    "w = exp(s - top(s, 'key'))\n    return dot(v, w / total(w, 'key'), 'key')",
+    "return total(exp(s) * v, 'key') / total(exp(s), 'key')",
+    "w = exp((s - top(s, 'key')) * 0.5)\n    return dot(w, v, 'key') * (1 / total(w, 'key'))",
+    "w = exp(s - top(s, 'key'))\n    return total(w * (1 / total(w, 'key')) * v, 'key')",
+    "w = exp(s - top(s, 'key'))\n    return 1 / total(w, 'key') * total(v * w, 'key')",
+    "w = square(s) + 0.25\n    return dot(w, v, 'key') / total(w, 'key')",
+]
+
+
+def test_averages():
+    start = 'bits, sums = 16, 32\nloops = {"key": 64}\ninputs = {"s": (-3, 3, "key"), "v": (-1, 1, "key")}\n'
+    for way in WAYS:
+        found = ask(start + f"def kernel(s, v):\n    {way}\n")
+        assert found["verdict"] == "proved" and not found["facts"], (way, found)
+        assert found["limit"] < 0.03, (way, found)
+
+
 def test_refusals():
     start = 'bits = 16\nloops = {"n": 8}\ninputs = {"x": (-4, 4, "n"), "y": (0, 4, "n")}\n'
     false = ask(start + 'def kernel(x, y): return exp(known(x, -1, 1))\n')
@@ -112,6 +134,7 @@ def test_random_kernels(count=300):
 if __name__ == "__main__":
     test_rules()
     test_questions()
+    test_averages()
     test_refusals()
     many, closest = test_random_kernels()
     print(f"rounding.py: the rules fit, the answers are right, and {many} random kernels stay within their limits.")
