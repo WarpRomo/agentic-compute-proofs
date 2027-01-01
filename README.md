@@ -51,12 +51,17 @@ work on aren't published yet. One more agent proved only a weaker version of a c
 | Loops inside each other can go in any order: same results, each exactly as often | [**Proved**](claims/loop_order/Proof.lean) | 1 |
 | If the formula of the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](claims/masked_blocks/Proof.lean) | 1 |
 | Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, infinity and NaN | [**Proved**](claims/skip_blocks/Proof.lean) | 1 |
+| For any kernel built from a fixed set of steps, our calculation of how far off rounding can make it is right | [**Proved**](claims/rounding/Proof.lean) | 1 |
+| The facts that this calculation needs about softmax | [**Proved**](claims/softmax_facts/Proof.lean) | 1 |
+| The facts it needs about the size of a row, if it is divided by its largest number first | [**Proved**](claims/row_size_facts/Proof.lean) | 1 |
+| The same facts, if the row comes from large numbers that cancelled | [**Broken**](claims/row_size_cancelled/Proof.lean) | 1 |
 | A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](claims/running_skip/Proof.lean) | 1 |
 
 **Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
 
-Every agent was done on its first try, so these questions don't show where agents fail. We wrote the false claims on purpose, to see if an
-agent can say no. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
+Every agent was done on its first try, so these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
+agent can say no. The one about cancelling we believed ourselves, until the agent found the example. That
+made us change the definitions, so we stopped one agent and had new ones prove the rest. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
 
 Most of this is about the **math of a shortcut, not the code** of a pass or a kernel. For three real passes we also checked that
 the Python code follows the proved rules:
@@ -66,11 +71,37 @@ the Python code follows the proved rules:
 
 [What that leaves open](EXPLAINED.md#5-three-real-compiler-passes-checked) and [what isn't proved](EXPLAINED.md#what-is-not-proved)
 
+## How far off can it be?
+
+Small number formats are fast, but they round. [One command](tools/rounding.py) answers how much that can hurt, usually in under a
+minute and without a proving agent: Lean has proved the calculation once, for every kernel written this way.
+
+```python
+bits, sums = 16, 32                       # 16-bit numbers, added up in 32 bits
+loops = {"key": 1024, "d": 64}            # at most this many steps
+inputs = {"q": (-1, 1, "d"), "k": (-1, 1, "key", "d"), "v": (-1, 1, "key")}
+
+def kernel(q, k, v):
+    return softmax(dot(q, k, "d") / 8, v, "key")
+```
+
+| Kernel, in 16-bit numbers | Proved: never off by more than | Worst we found |
+|---|---|---|
+| The attention above, for one query | 5.3% | 0.11% |
+| Softmax with 128 keys, scores up to 8 | 1.9% | 0.11% |
+| The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.4% |
+| The size of a row, sqrt(mean(x²)), with numbers up to 1,000 | **Broken:** x² gets too large | infinitely far |
+| The same with numbers up to 40,000, divided by the largest first | 0.26% | 0.11% |
+
+Percentages are of the largest possible value, or of the result for the last row. The proved limits are careful: real errors are
+usually much smaller. They hold for a chip that rounds as described, so that has to be tested on the chip.
+
 ## What works today
 
 | Status | What |
 |---|---|
 | **Works** | The quick search, also in 16-bit numbers and with a chip's own rules |
+| **Works** | [A proved limit on rounding errors](tools/rounding.py) for small kernels |
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Next** | An agent asks during its own work, and acts on the answer |
@@ -84,6 +115,7 @@ The search needs only Python 3.11 or newer and NumPy:
 ```
 git clone https://github.com/WarpRomo/agentic-compute-proofs && cd agentic-compute-proofs
 python tools/search.py tests/questions/skip_masked_unchecked.py
+python tools/rounding.py tests/rounding/row_size.py
 ```
 
 For proofs you also need [elan](https://github.com/leanprover/elan), which installs Lean, about 10 GB of disk and 5 GB of
@@ -91,6 +123,7 @@ memory:
 
 ```
 lake exe cache get         # download Mathlib, Lean's library of mathematics
+python tools/rounding.py tests/rounding/softmax.py    # how far off can it be?
 python tools/check.py      # check every answer above and our other proofs: about 8 minutes
 python tools/check.py claims/loop_order/Claim.lean claims/loop_order/Proof.lean    # or just one
 ```
@@ -114,7 +147,9 @@ An AI that suggests, a checker that answers, and "proved, broken or not settled"
 - **Proving a rule once:** [TensorRight](https://arxiv.org/abs/2511.17838) (POPL 2025) and
   [ATL](https://adam.chlipala.net/papers/AtlPOPL22/) (POPL 2022), for tensor programs without rounding.
 - **Showing an AI its mistakes:** [LPO](https://arxiv.org/abs/2508.16125) (ASPLOS 2026) finds LLVM improvements this way.
-- **Rounding:** [Herbie](https://fpbench.cs.washington.edu/pldi15-paper.pdf) (PLDI 2015) rewrites formulas to be more accurate.
+- **Rounding:** [FloVer](https://arxiv.org/abs/1707.02115) (FMCAD 2018) proved a calculation like ours once for all programs without
+  loops, and [Herbie](https://fpbench.cs.washington.edu/pldi15-paper.pdf) (PLDI 2015) rewrites formulas to be more accurate.
+  [FloatLib](https://arxiv.org/abs/2609.19352) and [TorchLean](https://arxiv.org/abs/2602.22631) (preprints) do much of this in Lean.
 - **Preprints:** [Trivet](https://arxiv.org/abs/2609.19583) has an AI prove or refute LLVM rewrites in Lean, and
   [KCert](https://arxiv.org/abs/2612.18795) has agents prove GPU compiler passes.
 

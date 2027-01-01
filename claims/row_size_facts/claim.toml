@@ -1,0 +1,5 @@
+says = "The size of a row, sqrt(mean(x * x) + least * least), stays the same if everything is divided by the largest number first. Then the mean is between 1/n and 2, so its root can neither overflow nor vanish in 16 bits."
+numbers = "real numbers"
+assumes = ["The row has at least one number, least is above 0, and `limits` has a limit for the program that makes the row."]
+not_covered = "Rounding: this claim is only about exact numbers. And the code of the pass."
+from = "agentic-attention, npu.py, sizes_in_16_bits"

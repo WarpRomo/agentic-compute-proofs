@@ -21,6 +21,15 @@ It tries thousands of inputs with zeros, infinity, NaN and very large numbers. T
 It is a simple picture of a chip: every result of a NumPy operation is rounded, but a real chip may keep more digits inside a
 sum.
 
+**How far off can it be because of rounding?** That's a question of its own, and needs no proving agent:
+
+```
+python tools/rounding.py tests/rounding/softmax.py
+```
+
+It gives a proved limit, an input that is further off than you allow, or the step that stopped it. [The file](../tools/rounding.py)
+starts with everything a question can say. [More examples](../tests/rounding)
+
 ## 2. Give the claim to a proving agent
 
 Someone you trust writes the claim, in plain words and in Lean. Agents never write claims. [claims/](../claims) has examples.
@@ -69,5 +78,6 @@ python tests/test_check.py     # the checker says yes to a real proof and no to 
 python tests/test_answers.py   # every answer in claims/ has to match the table in README.md
 python tests/test_compare.py   # the check of shared_heads accepts real graphs and refuses damaged ones
 python tests/test_masks.py     # the same for skip_masked and one_kernel
+python tests/test_rounding.py  # random kernels never go past their proved limit in real 16-bit numbers
 python tests/test_search.py    # the search agrees with Lean on four settled claims
 ```

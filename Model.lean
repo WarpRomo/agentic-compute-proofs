@@ -6,6 +6,8 @@ import Model.OneKernel
 import Model.Pad
 import Model.Pieces
 import Model.Reference
+import Model.RoundedKernels
+import Model.Rounding
 import Model.SkipBlocks
 import Model.SmallChanges
 import Model.Softmax

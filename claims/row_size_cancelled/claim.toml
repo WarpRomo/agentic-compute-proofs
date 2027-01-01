@@ -1,0 +1,5 @@
+says = "What the calculation needs to know about a row divided by its largest number is true for every row, also one that comes from large numbers that cancelled."
+numbers = "real numbers"
+assumes = ["The row has at least one number, least is above 0, and `limits` has a limit for the program that makes the row."]
+not_covered = "The two sizes may still be equal: only a fact about how errors are counted is false. Rounding: this claim is only about exact numbers. And the code of the pass."
+from = "agentic-attention, npu.py, sizes_in_16_bits"

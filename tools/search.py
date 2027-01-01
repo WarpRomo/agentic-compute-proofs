@@ -102,8 +102,8 @@ def on(chip, code):
     return names
 
 
-def load(text):
-    """Only plain calculating is allowed, since an agent wrote this."""
+def only_calculates(text):
+    """The question as compiled code. Only plain calculating is allowed, since an agent wrote this."""
     if block := re.search(r"```python\n(.*?)```", text, re.DOTALL):
         text = block.group(1)
     tree = ast.parse(text)
@@ -114,7 +114,11 @@ def load(text):
             raise ValueError(f"line {x.lineno}: a question can't use .{x.attr}")
         if isinstance(x, ast.Name) and x.id.startswith("_"):
             raise ValueError(f"line {x.lineno}: a question can't use {x.id}")
-    code = compile(tree, "question", "exec")
+    return compile(tree, "question", "exec")
+
+
+def load(text):
+    code = only_calculates(text)
     exact = type("Exact", (Chip,), {})
     names = on(exact, code)
     for x in ("bits", "inputs", "before", "after"):

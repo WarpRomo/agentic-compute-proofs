@@ -152,6 +152,26 @@ python bridge/check.py path/to/agentic-attention
 
 It answers that the passes follow the rules, that the proofs don't cover them, or that it can't tell. A pass that isn't covered may still be right.
 
+## 6. How far off can rounding make a kernel?
+
+**The problem:** a 16-bit number has about three digits. Every step rounds a little, and errors can grow. Numbers above 65,504 don't fit at all, and some chips turn very small ones into 0.
+
+**The idea:** follow the kernel step by step, and keep four things about each number: its range, its size, how far off it can be as a part of its size, and how far off on top of that. Each kind of step has a rule for how these change. For example, multiplying two numbers that are each 1% off gives at most about 2%.
+
+**Size** is what the result would be if nothing cancelled. 1000 - 999 is 1, but its size is 1999. That matters, because if 1000 is off by 0.1%, the answer 1 is off by 100%.
+
+**[Proved](claims/rounding/Claim.lean), once, for every kernel built from these steps:** plus, minus, times, divide, square, root, exp, largest, absolute value, and sums over loops in any order. So a new kernel needs no new proof. Lean only has to work out its number, and that's what `tools/rounding.py` asks it to do. If a step could overflow or divide by 0, there is no number, and it says which step.
+
+**What ranges can't show:** in softmax, the weights add up to at least 1, as the largest score gets weight exp(0) = 1. The calculation can't see that, so it is [a separate fact with a proof](claims/softmax_facts/Claim.lean), for scores made by any kernel. Facts that you add yourself with `known` are only tested. The answer lists them as assumed.
+
+**What an agent corrected:** we claimed a similar fact about the size of a row, for any row. [It's false](claims/row_size_cancelled/Proof.lean): if the row comes from large numbers that cancelled, its errors are still relative to those. Now the calculation first counts the error again, relative to the row itself (`afresh`), and [the fact holds](claims/row_size_facts/Claim.lean).
+
+**What it leaves open:**
+- Whether the chip rounds as described. In particular, how good its exp is: `exp_error` says so, and has to be measured.
+- Whether the small Python kernel is the one that really runs. A person or a pass has to compare them.
+- Masks, infinity and NaN in the inputs.
+- How close the limit is. It assumes that every rounding goes the wrong way at once. Long sums in 16 bits often get no useful limit for that reason.
+
 ## What the agents' proofs assume
 
 The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
@@ -164,7 +184,7 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 
 ## What is not proved
 
-- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the proofs about hidden keys and about loops allow rounding.
+- **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the proofs about hidden keys and about loops allow rounding, and part 6 is about nothing else.
 - **The passes.** For three passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.

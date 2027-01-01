@@ -1,0 +1,8 @@
+says = "For every program built from add, subtract, multiply, divide, square, exp, root, abs, maximum and loops, the calculation `limits` is right: the chip's answer is off by at most that much. If a step might overflow or divide by 0, `limits` gives no number."
+numbers = "real numbers, with any rounding that follows the given rules"
+assumes = [
+    "Each step rounds as its rule says, such as 16-bit numbers: off by at most 2^-11 of the result plus 2^-25.",
+    "Inputs are in the ranges given, and facts marked `known` are true.",
+]
+not_covered = "Infinity and NaN in the inputs, whether a chip follows the rules, and whether the program describes the real kernel."
+from = "rounding went wrong in several kernels on a chip with 16-bit numbers"
