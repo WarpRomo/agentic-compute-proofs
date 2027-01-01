@@ -19,7 +19,8 @@ It tries thousands of inputs with zeros, infinity, NaN and very large numbers. T
 | **Nothing found** | No proof. It's a question for Lean |
 
 It is a simple picture of a chip: every result of a NumPy operation is rounded, but a real chip may keep more digits inside a
-sum.
+sum. For a chip that was measured, name it: `chip = "intel-npu"`. [chips/](../chips) has the measured ones, and says how to
+measure another.
 
 **How far off can it be because of rounding?** That's a question of its own, and needs no proving agent:
 
@@ -100,5 +101,6 @@ python tests/test_rounding.py  # random kernels never go past their proved limit
 python tests/test_translate.py # the translation into Lean agrees with Python, and mistakes in it are noticed
 python tests/test_ask.py       # a question becomes a claim, and an easier claim isn't accepted
 python tests/test_search.py    # the search agrees with Lean on four settled claims
+python tests/test_chip.py      # the test programs find the rules of made-up chips, and the tools use them
 python tests/test_turns.py     # jobs wait for their turn, and a short turn ends when it should
 ```

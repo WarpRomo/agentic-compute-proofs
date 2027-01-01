@@ -1,0 +1,57 @@
+# How a chip calculates
+
+Two chips can give different answers for the same program, even if both use 16-bit numbers. They differ in what they do with results
+that are too large or too small, and in how often they round. [tools/chip.py](../tools/chip.py) finds that out with 58 small test
+programs, and writes one file for each chip. A question can then just name the chip:
+
+```python
+chip = "intel-npu"
+bits = 16
+```
+
+The [search](../tools/search.py) and the [rounding tool](../tools/rounding.py) both read the file.
+
+## Measure a chip
+
+```
+python tools/chip.py tests work/my-chip                 # write the programs and their inputs
+python chips/run_openvino.py work/my-chip NPU           # run them on the chip
+python tools/chip.py read work/my-chip --name my-chip   # work out the rules, and write chips/my-chip.toml
+```
+
+There are runners for OpenVINO, tinygrad and NumPy. The programs are plain lists of steps, so any other software can run them too.
+`tools/chip.py` starts with the format.
+
+## Measured and assumed
+
+- Everything in a file under a heading like `[16."multiply"]` was measured. `tested` says on how many inputs, where that differs.
+- Everything under `assumed` was not.
+- A rule can be shown wrong by one input, but no number of inputs proves it.
+- **The software counts too.** The same chip can follow other rules with another compiler, version or setting. So the file names them,
+  and a file made through OpenVINO says nothing certain about the same chip with tinygrad.
+
+## What we measured
+
+On one laptop, January 1, 2027. All for 16-bit numbers:
+
+| | [Intel NPU](intel-npu.toml) | [Intel GPU](intel-gpu.toml) | [Intel CPU](intel-cpu.toml) | [NVIDIA GPU](nvidia-gpu.toml) |
+|---|---|---|---|---|
+| Measured through | OpenVINO | OpenVINO | OpenVINO | tinygrad |
+| `+` `-` `*` and matrix multiply, too large | 65,504 | infinity | infinity | infinity |
+| Divide and exp, too large | infinity | infinity | infinity | infinity |
+| Results below 2^-14 | 0 after divide and exp, and for products that are then added up. Kept after a single `+` `-` `*` | kept, apart from some products that are then added up | kept | kept |
+| A matrix multiply rounds | once, at the end | on the way | once, at the end | once, at the end |
+| Between two steps | rounds | rounds | keeps more digits | rounds |
+| `exp(x) / sum(exp(x))`, furthest off | **1.4%** | 0.3% | 0.01% | 0.01% |
+
+Three things that are easy to miss:
+
+- **32-bit programs may run in 16 bits.** OpenVINO does that by default on the Intel NPU and the Intel GPU. On the GPU,
+  `INFERENCE_PRECISION_HINT=f32` gives real 32-bit numbers ([measured](intel-gpu-32.toml)), and 16-bit programs then keep more digits
+  between steps. The NPU refuses that setting: it only takes `f16` and `i8`.
+- **A compiler may replace what you wrote.** On the Intel chips, `exp(x) / sum(exp(x))` gave exactly the same bits as OpenVINO's own
+  softmax, on four inputs. On the NPU, one of them was 1.2% off this way, and 0.01% with the steps run one by one. The search and the
+  rounding tool don't imitate this, and their answers say so.
+- **The Intel CPU turns exp(NaN) into infinity** through OpenVINO. That can hide a NaN.
+
+The NPU has two compilers, `DRIVER` and `PLUGIN`. Both gave the same rules in every test here.

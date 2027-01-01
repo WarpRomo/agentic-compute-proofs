@@ -169,7 +169,7 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 **What an agent corrected:** we claimed a similar fact about the size of a row, for any row. [It's false](claims/row_size_cancelled/Proof.lean): if the row comes from large numbers that cancelled, its errors are still relative to those. Now the calculation first counts the error again, relative to the row itself (`afresh`), and [the fact holds](claims/row_size_facts/Claim.lean).
 
 **What it leaves open:**
-- Whether the chip rounds as described. In particular, how good its exp is: `exp_error` says so, and has to be measured.
+- Whether the chip rounds as described. [chips/](chips) has measured rules for four chips, and `chip = "intel-npu"` uses them. Measuring can show that a rule is wrong, but not that it always holds. And a compiler can replace steps by its own: on the NPU, a written-out softmax was up to 1.4% off, more than its steps explain.
 - Whether the small Python kernel is the one that really runs. A person or a pass has to compare them.
 - Masks, infinity and NaN in the inputs.
 - How close the limit is. It assumes that every rounding goes the wrong way at once. Long sums in 16 bits often get no useful limit for that reason.
@@ -220,6 +220,7 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 | Status | What |
 |---|---|
 | **Works** | The quick search, also in 16-bit numbers and with a chip's own rules |
+| **Works** | [Small programs that measure a chip's rules](chips). Done for two GPUs, a CPU and an NPU |
 | **Works** | [A proved limit on rounding errors](tools/rounding.py) for small kernels |
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
 | **Works** | Turning a question into a claim, if the translation knows the Python in it. Without rounding |
@@ -236,4 +237,5 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 | [Model/](Model) | What the words in a claim mean exactly. Agents get these |
 | [ComputeProofs/](ComputeProofs) | Our other proofs. New agents don't get these or the answers |
 | [loop/](loop), [tools/](tools) | The agent loop, the search and the checker |
+| [chips/](chips) | How four chips round, and what they do with very large and tiny numbers |
 | [bridge/](bridge) | Checks what a Python pass did against proved rules |

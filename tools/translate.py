@@ -639,7 +639,7 @@ class Question:
                 name = x.targets[0].id
                 if name in ("before", "after", "applies") and isinstance(x.value, ast.Name):
                     aliases[name] = x.value.id
-                elif name not in ("bits", "inputs", "sizes", "error", "zero_below", "stops_at_largest"):
+                elif name not in ("bits", "inputs", "sizes", "error", "chip", "zero_below", "stops_at_largest"):
                     self.constants[name] = None  # filled in below
             elif not (isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant)):
                 no("this line outside a function", x)

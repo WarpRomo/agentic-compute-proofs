@@ -6,6 +6,7 @@ A question is a small Python file, or a .md file with one ```python block. NumPy
 without an import.
 
     bits = 16              # the chip's numbers: 16, 32 or 64
+    chip = "intel-npu"     # use the rules measured on this chip, see chips/. Or describe one with the next two lines
     zero_below = 2**-14    # a rule of the chip: smaller results become 0. May be left out
     stops_at_largest = True    # a rule of the chip: results that get too large become its largest number, not
                                # infinity. May be left out
@@ -43,6 +44,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
+import chip as chips  # noqa: E402
 
 WORDS = """abs all any arange argmax argsort array ceil clip concatenate cos cumsum diag dot einsum empty_like exp
     exp2 eye floor full full_like isfinite isinf isnan log log2 logical_and logical_not logical_or matmul max
@@ -55,20 +57,39 @@ LARGE = {16: 6e4, 32: 3e38, 64: 1e300}
 MEMORY = 2 * 1024**3
 
 
+# What a NumPy function is on a chip, for rules that only hold for some steps. Functions that only choose or copy have no entry
+STEPS = {"multiply": "multiply", "square": "multiply", "add": "add", "subtract": "subtract", "divide": "divide", "true_divide": "divide",
+         "matmul": "matmul", "dot": "matmul", "sum_of_products": "matmul", "sqrt": "sqrt", "sum": "sum", "mean": "sum", "cumsum": "sum",
+         **dict.fromkeys(("exp", "exp2", "log", "log2", "tanh", "sin", "cos", "power"), "exp")}  # fmt: skip
+
+
 class Chip(np.ndarray):
-    """A table of a chip's numbers. Every result is rounded to its type, and may be turned into 0."""
+    """A table of a chip's numbers. Every result is rounded to its type, and may be turned into 0. `zero`, `zero_inputs` and
+    `stop` are the steps that turn tiny results into 0, take tiny inputs as 0, and stop at the largest number. None: all steps.
+    `narrow` are the sums that are rounded after every number, and not only at the end."""
 
     kind, zero_below, stops = np.float64, 0.0, False
+    zero, zero_inputs, stop, narrow, notes = None, (), None, (), ()
 
     def __array_ufunc__(self, ufunc, method, *given, out=None, **more):
-        given = [self.plain(x) for x in given]
+        step = STEPS.get(ufunc.__name__) if method == "__call__" else {"add": "sum"}.get(ufunc.__name__)
+        given = [self.without_tiny(self.plain(x), step) for x in given]
         with np.errstate(all="ignore"):
-            found = getattr(ufunc, method)(*given, **more)
-        found = self.stopped(found, getattr(ufunc, method), given, {k: v for k, v in more.items() if k != "dtype"})
+            if step in self.narrow and method in ("__call__", "reduce"):
+                found = one_by_one(*given, **more)
+            else:
+                found = getattr(ufunc, method)(*given, **more)
+        found = self.stopped(found, getattr(ufunc, method), given, {k: v for k, v in more.items() if k != "dtype"}, step)
         if out:
-            out[0].view(np.ndarray)[...] = self.plain(self.make(found))
+            out[0].view(np.ndarray)[...] = self.plain(self.make(found, step))
             return out[0]
-        return tuple(map(self.make, found)) if isinstance(found, tuple) else self.make(found)
+        return tuple(map(self.make, found)) if isinstance(found, tuple) else self.make(found, step)
+
+    @classmethod
+    def without_tiny(cls, x, step):
+        if step in cls.zero_inputs and isinstance(x, np.ndarray) and x.dtype.kind == "f":
+            return np.where(np.abs(x) < cls.zero_below, np.copysign(cls.kind(0), x), x)
+        return x
 
     @classmethod
     def plain(cls, x):
@@ -78,20 +99,21 @@ class Chip(np.ndarray):
         return x
 
     @classmethod
-    def make(cls, x):
+    def make(cls, x, step=None):
         if not isinstance(x, (np.ndarray, np.generic, float)):
             return x
         x = np.asarray(x).view(np.ndarray)
         if x.dtype.kind == "f":
             with np.errstate(all="ignore"):
                 x = x.astype(cls.kind)
-                x = np.where(np.abs(x) < cls.zero_below, np.copysign(cls.kind(0), x), x)
+                if cls.zero is None or step in cls.zero:
+                    x = np.where(np.abs(x) < cls.zero_below, np.copysign(cls.kind(0), x), x)
         return x.view(cls)
 
     @classmethod
-    def stopped(cls, found, f, given, more):
+    def stopped(cls, found, f, given, more, step=None):
         """Some chips turn a result that gets too large into their largest number. Infinity from the inputs stays."""
-        if not cls.stops or not isinstance(found, (np.ndarray, np.generic)) or found.dtype.kind != "f":
+        if not cls.stops or cls.stop is not None and step not in cls.stop or not isinstance(found, (np.ndarray, np.generic)) or found.dtype.kind != "f":
             return found
         with np.errstate(all="ignore"):
             found = np.asarray(found).view(np.ndarray)
@@ -115,6 +137,21 @@ class Chip(np.ndarray):
         return (self[i] for i in range(len(self)))
 
 
+def one_by_one(a, b=None, axis=0, keepdims=False, dtype=None, **more):
+    """A sum, or a matrix multiply if there are two tables, that is rounded after every number."""
+    if b is None:
+        axes = range(a.ndim) if axis is None else [axis] if isinstance(axis, int) else axis
+        for d in axes:
+            a = np.take(np.add.accumulate(a, axis=d), [-1], axis=d) if a.shape[d] else a.sum(axis=d, keepdims=True)
+        return a if keepdims else a.squeeze(tuple(axes))[()]
+    left, right = a[None] if a.ndim == 1 else a, b[:, None] if b.ndim == 1 else b
+    total = np.zeros((*left.shape[:-1], *right.shape[:-2], right.shape[-1]), a.dtype)
+    for k in range(left.shape[-1]):
+        total = total + left[..., :, k, None] * right[..., None, k, :]
+    total = total[0] if a.ndim == 1 else total
+    return total[..., 0] if b.ndim == 1 else total
+
+
 def only_numpy(name, *more):
     """NumPy loads parts of itself when a question writes x.sum(). A question can't import anything."""
     if name.split(".")[0] != "numpy":
@@ -128,8 +165,11 @@ def on(chip, code):
     def wrap(f):
         @functools.wraps(f)
         def g(*a, **k):
+            step = STEPS.get(f.__name__)
+            if step in chip.zero_inputs:
+                a = [chip.make(chip.without_tiny(chip.plain(x), step)) if isinstance(x, np.ndarray) else x for x in a]
             with np.errstate(all="ignore"):
-                return chip.make(chip.stopped(f(*a, **k), f, a, k))
+                return chip.make(chip.stopped(f(*a, **k), f, a, k, step), step)
 
         return g
 
@@ -193,8 +233,16 @@ def load(text):
     if names["bits"] not in ERROR:
         raise ValueError("`bits` has to be 16, 32 or 64")
     kind = {16: np.float16, 32: np.float32, 64: np.float64}[names["bits"]]
-    chip = type("Real", (Chip,), {"kind": kind, "zero_below": float(names.get("zero_below", 0)),
-                                  "stops": bool(names.get("stops_at_largest", False))})  # fmt: skip
+    if "chip" in names:
+        if "zero_below" in names or "stops_at_largest" in names:
+            raise ValueError("say `chip`, or describe it with `zero_below` and `stops_at_largest`, but not both")
+        found = chips.settings(names["chip"], names["bits"])
+        rules = {"zero_below": float(np.finfo(kind).tiny), "zero": found["zero"], "zero_inputs": found["zero inputs"],
+                 "stops": bool(found["stops"]), "stop": found["stops"], "name": names["chip"], "narrow": found["adds in 16 bits"],
+                 "wider": found["more digits between steps"], "notes": found["not covered"]}  # fmt: skip
+    else:
+        rules = {"zero_below": float(names.get("zero_below", 0)), "stops": bool(names.get("stops_at_largest", False))}
+    chip = type("Real", (Chip,), {"kind": kind, **rules})
     return Question(names, on(chip, code), exact, chip)
 
 
@@ -329,9 +377,18 @@ def search(text, seconds=30, tries=3000):
         "infinity or NaN": [np.inf, -np.inf, np.nan],
         "very large or tiny numbers": [large, -large, large**0.5, 1 / large, -1 / large],
     }
-    rules = [f"{q.bits}-bit numbers"] + ([f"results below {q.chip.zero_below:g} become 0"] if q.chip.zero_below else [])
-    rules += [f"results that get too large become {np.finfo(q.chip.kind).max:.6g}"] if q.chip.stops else []
+    if q.chip.zero is not None:
+        rules = [f"{q.bits}-bit numbers as measured on {q.chip.name}"]
+        for which, change in ((q.chip.zero, f"below {q.chip.zero_below:g} become 0"), (q.chip.stop, f"that get too large become {np.finfo(q.chip.kind).max:.6g}")):
+            rules += [f"results {change} in: {', '.join(sorted(which))}"] if which else []
+        rules += ["this chip may keep more digits between steps, but here every step is rounded"] if q.chip.wider else []
+        rules += [f"every single addition is treated as rounded to {q.bits} bits in: {', '.join(sorted(q.chip.narrow))}"] if q.chip.narrow else []
+    else:
+        rules = [f"{q.bits}-bit numbers"] + ([f"results below {q.chip.zero_below:g} become 0"] if q.chip.zero_below else [])
+        rules += [f"results that get too large become {np.finfo(q.chip.kind).max:.6g}"] if q.chip.stops else []
     about = {"rules": rules, "error allowed": q.error}
+    if more := [said for words, said in q.chip.notes if all(x in text for x in words)]:
+        about["not covered"] = "; ".join(more)
     start, best = time.time(), None
     for i, (kind, numbers) in enumerate(special.items(), 1):
         for _ in range(tries):
@@ -423,6 +480,8 @@ def in_words(x):
     rules = f"Rules used: {', '.join(x['rules'])}. An answer may be off by {x['error allowed']:g} of the largest one."
     if other := differs(x):
         rules += "\n" + other
+    if "not covered" in x:
+        rules += f"\nNot covered: {x['not covered']}."
     if x["verdict"] == "nothing found":
         return f"NOTHING FOUND in {x['inputs']} inputs. That's no proof.\n{rules}"
     first = "BROKEN" if x["verdict"] == "broken" else "WRONG, BUT NO WORSE THAN BEFORE"

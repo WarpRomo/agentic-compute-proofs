@@ -5,6 +5,7 @@
 A question is a small Python file, or a .md file with one ```python block:
 
     bits = 16                # the chip's numbers, 16 or 32
+    chip = "intel-npu"       # use the rules measured on this chip, see chips/. Or describe one with the next lines
     zero_below = 2**-14      # a rule of the chip: smaller results become 0. May be left out
     stops_at_largest = True  # a rule of the chip: too large becomes the largest number, not infinity. May be left out
     sums = 32                # numbers that the chip adds up in. Without it, the same as bits
@@ -46,6 +47,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
+import chip as chips  # noqa: E402
 import search as tests  # noqa: E402
 
 KINDS = {16: np.float16, 32: np.float32}
@@ -179,6 +181,14 @@ class Question:
         for name in ("loops", "inputs", "kernel"):
             if name not in space:
                 raise ValueError(f"the question has no `{name}`")
+        if "chip" in space:  # the rules measured on this chip, as careful as they have to be for every step
+            if {"zero_below", "stops_at_largest", "exp_error"} & set(space):
+                raise ValueError("say `chip`, or describe it with the other rules, but not both")
+            found = chips.settings(space["chip"], space.get("bits", 16))
+            tiny = float(np.finfo(np.float16 if space.get("bits", 16) == 16 else np.float32).tiny)
+            space |= {"zero_below": Fraction(tiny) if found["zero"] | found["zero inputs"] else 0, "exp_error": found["exp error"],
+                      "stops_at_largest": bool(found["stops"]), "sums": space.get("bits", 16) if found["adds in 16 bits"] else 32}  # fmt: skip
+            worst = found["relative error"] * 1.5 if found["relative error"] > 2.0 ** -(10 if space.get("bits", 16) == 16 else 23) / 2 else None
         bits, zero = space.get("bits", 16), space.get("zero_below", 0)
         sums = space.get("sums", bits)
         if bits not in KINDS or sums not in KINDS:
@@ -193,7 +203,9 @@ class Question:
         self.loops, self.within = dict(space["loops"]), space.get("within")
         self.deep = space.get("adds", {})
         stops = bool(space.get("stops_at_largest", False))
-        self.plain = Rule(bits, zero, name="chip", stops=stops)
+        text = Path(path).read_text(encoding="utf-8")
+        self.notes = [said for words, said in found["not covered"] if len(words) > 1 and words[0] in text] if "chip" in space else []
+        self.plain = Rule(bits, zero, worst if "chip" in space else None, name="chip", stops=stops)
         self.adding = Rule(sums, zero if sums == bits else 0, name="adding", stops=stops)
         self.for_exp = Rule(bits, zero, space.get("exp_error"), name="forExp", stops=stops)
         self.looking = True  # for averages and the like
@@ -679,6 +691,8 @@ def answer(path, seconds=3, quick=False):
         return {"verdict": "error", "why": f"{type(problem).__name__}: {problem}"}
     worst, best, tried, wrong = search(q, seconds)
     found = {"worst found": worst, "tried": tried, "within": q.within, "facts": [x[-1] for x in q.facts]}
+    if q.notes:
+        found["not covered"] = "; ".join(q.notes)
     if wrong:
         return found | {"verdict": "not settled", "why": f"this fact is false: {wrong}"}
     if q.within is not None and worst > q.within:
@@ -710,6 +724,8 @@ def in_words(x):
         lines.append(f"With: {json.dumps(x['example'])[:600]}")
     for fact in x["facts"]:
         lines.append(f"Assumed, not proved: {fact}")
+    if "not covered" in x:
+        lines.append(f"Not covered: {x['not covered']}.")
     return "\n".join(lines)
 
 
