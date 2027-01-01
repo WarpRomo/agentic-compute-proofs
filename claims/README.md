@@ -26,12 +26,19 @@ work on are kept back, so that the answers don't reach them. One more agent prov
 | A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](running_skip/Proof.lean) | 1 |
 | Attention may leave out every weight below 1/4096, if the result may be off by 1%, for up to 64 numbers from 0 to 1,000 plus 1,000 | [**Broken**](tiny_weights/Proof.lean) | 1 |
 | Hidden keys can be skipped if everything they are combined with is finite. The claim comes from a question in Python, without rounding | [**Proved**](skip_masked_asked/Proof.lean) | 1 |
+| Softmax attention can square the weights of half the scores instead, and divide the answer by their sum. This proves the math, not what the NPU calculates | [**Proved**](softmax_of_half_squared/Proof.lean) | 2 |
+| Softmax attention can divide the answer by the sum of the weights instead of every weight. This too is the math, not what the NPU calculates | [**Proved**](divide_at_the_end/Proof.lean) | 1 |
 
-**The last two claims were translated from a question** by [a program](../tools/translate.py). The others were written by hand.
+**The last four claims were translated from a question** by [a program](../tools/translate.py). The others were written by hand.
+
+**Where the two softmax claims come from:** an agent in agentic-attention asked about its compiler pass for Intel's NPU while it was working
+on it. It asked four times, and changed the pass twice because of the answers. Those answers came from searching, not from these proofs,
+which were made after the round. The first formula is the one in [the public pass](https://github.com/WarpRomo/agentic-attention/blob/844cf1c/passes/softmax_trips.py).
+The second is from an earlier version, which wasn't accepted. [What the proofs leave open](../EXPLAINED.md#7-the-first-agent-that-asked)
 
 **Each answer links to the agent's own proof,** unchanged. `python tools/check.py` checks them all.
 
-Every agent here was done on its first try, so these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
+All agents here but one were done on their first try, and that one on its second, so these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
 agent can say no. The one about cancelling we believed ourselves, until the agent found the example. That
 made us change the definitions, so we stopped one agent and had new ones prove the rest. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
 

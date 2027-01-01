@@ -67,7 +67,7 @@ Agents proved or refuted each of these. The links go to their proofs.
 | Flash Attention, which computes attention in pieces, may guess the largest score: any guess gives the same answer | [**Proved**](claims/any_reference/Proof.lean) |
 | The limits on rounding errors below are right, for every kernel built from the same steps | [**Proved**](claims/rounding/Proof.lean) |
 
-[All 19 claims](claims/)
+[All 21 claims](claims/)
 
 **What an agent found:** for the third claim, the search had tried 1,762 inputs and found nothing. The proving agent used 63 weights
 of 1/5000. Each is too small to matter, but together they move the answer from 1,000 to 1,012.

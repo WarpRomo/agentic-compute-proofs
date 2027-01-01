@@ -48,8 +48,8 @@ REFUSED = {
     "def before(x):\n    if sum(x) > 0: y = 1\n    return x + y": "no value here",
     "def before(x):\n    for v in x: t = v\n    return x + t": "changes nothing",
 }
-# In these, < and <= give the same, or only differ if exp gives exactly 2^-12
-HARMLESS = "skip_masked_max", "skip_masked_max_right", "tiny_weights"
+# How many comparisons no input tried at the border. There < and <= give the same, or only differ if exp gives exactly 2^-12
+HARMLESS = {"skip_masked_max": 1, "skip_masked_max_right": 1, "tiny_weights": 1, "softmax_of_half_squared": 2, "divide_at_the_end": 2}
 # A wrong word in the translation, as a mistake in translate.py would make it
 MISTAKES = [(" + ", " - "), (" * ", " + "), (" / ", " * "), ("sum n", "sum (n - 1)"), ("largest n", "smallest n"), ("larger", "smaller"),
             ("Calc.less", "atMost"), ("then", "then Calc.nan else if false then"), ("Calc.exp ", "Calc.exp2 "), (" - ", " + ")]  # fmt: skip
@@ -84,12 +84,13 @@ def test_numbers():
 def test_questions():
     for path in sorted((HERE / "questions").glob("*.py")):
         found = translate.claim_for(path.read_text(encoding="utf-8"))
-        assert "claim" in found and len(found["missed"]) <= (path.stem in HARMLESS), (path.name, found)
+        assert "claim" in found and len(found["missed"]) <= HARMLESS.get(path.stem, 0), (path.name, found)
 
 
 def test_claims():
     """The claims that came from a question are still its translation."""
-    for name, question, within in (("tiny_weights", "tiny_weights", True), ("skip_masked_asked", "skip_masked", False)):
+    asked = [(x, x, False) for x in ("softmax_of_half_squared", "divide_at_the_end")]
+    for name, question, within in (("tiny_weights", "tiny_weights", True), ("skip_masked_asked", "skip_masked", False), *asked):
         text = (HERE / f"questions/{question}.py").read_text(encoding="utf-8")
         claim = (HERE.parent / f"claims/{name}/Claim.lean").read_text(encoding="utf-8")
         assert translate.translate(text, within)[0] == claim, name

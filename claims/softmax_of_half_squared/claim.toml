@@ -1,0 +1,5 @@
+says = "Without rounding, the new version gives the same numbers as the old one, for every input that the question allows, also with infinity and NaN."
+numbers = "exact ones, with infinity, NaN and -0, by the rules of IEEE 754. Nothing is rounded"
+assumes = ["The two Python functions are what the real program does, before and after."]
+not_covered = "Rounding, numbers that get too large or too small on the way, and the real code. The test of the translation never got there: `< 65000` and `< 16.16` were never between equal numbers, where < and <= differ. The NPU: the proof takes exp and softmax as exact, and Intel's own softmax isn't. So this says nothing about what the NPU calculates."
+from = "translated from the question, and the same as its Python on 120 inputs. The formula is the one in agentic-attention, passes/softmax_trips.py (844cf1c), compared by reading"

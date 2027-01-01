@@ -184,6 +184,12 @@ When the two examples ran on the real chip afterwards, neither went wrong there:
 
 So on the evidence we have, neither change was needed. We don't know what the agent would have done without the answers. It's one agent and one pass.
 
+**The formula is right as math.** [The pass is public now](https://github.com/WarpRomo/agentic-attention/blob/844cf1c/passes/softmax_trips.py). It takes the softmax of half the scores, squares those weights, and divides the answer by their sum, so that fewer small weights become 0. After the round, other agents proved two things for up to 2,048 keys, also with infinity and NaN:
+- [Squaring the weights of half the scores](claims/softmax_of_half_squared/Claim.lean), the formula in the pass, gives the same numbers as plain softmax attention.
+- [Dividing at the end](claims/divide_at_the_end/Claim.lean), from an earlier version that wasn't accepted, does too.
+
+**This proves the math, not what the NPU calculates.** The proofs have no rounding, and no number in them gets too large or too small for 16 bits. They take softmax as exact, while the pass uses Intel's own softmax, which rounds and turns small weights into 0. And they are about the formula in the question, not about the Python code of the pass.
+
 ## 8. From a question to a claim, without a person
 
 The claim used to be written by hand. Now [a program](tools/translate.py) translates the question's two Python functions into Lean, and the sentence about them is always the same: without rounding, both give the same numbers, or numbers within the allowed error.
