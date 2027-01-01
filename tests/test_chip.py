@@ -80,6 +80,15 @@ def test_search():
     assert wrong["verdict"] == "error" and "There are: intel-cpu" in wrong["problem"], wrong
 
 
+def test_compiled():
+    """torch.compile keeps more digits between the steps of one kernel, so a * b may be too large there without harm."""
+    for name in ("nvidia-gpu-torch", "nvidia-gpu-torch-compile"):
+        text = QUESTION.format(name, "b * a * 0.001").replace("a @ b", "a * b * 0.001")
+        found = search.ask(text)
+        assert found["verdict"] == "wrong before too", found
+        assert ("the old version may be right" in found.get("not covered", "")) == name.endswith("compile"), found
+
+
 def test_rounding():
     for x in ("intel-npu", "nvidia-gpu", "intel-gpu"):
         with tempfile.TemporaryDirectory() as folder:
@@ -93,5 +102,6 @@ if __name__ == "__main__":
     test_made_up()
     test_npu()
     test_search()
+    test_compiled()
     test_rounding()
     print("The test programs find the rules of made-up chips, and the search and the rounding tool use them.")

@@ -19,7 +19,7 @@ python chips/run_openvino.py work/my-chip NPU           # run them on the chip
 python tools/chip.py read work/my-chip --name my-chip   # work out the rules, and write chips/my-chip.toml
 ```
 
-There are runners for OpenVINO, tinygrad and NumPy. The programs are plain lists of steps, so any other software can run them too.
+There are runners for OpenVINO, tinygrad, PyTorch and NumPy. The programs are plain lists of steps, so any other software can run them too.
 `tools/chip.py` starts with the format.
 
 ## Measured and assumed
@@ -55,3 +55,23 @@ Three things that are easy to miss:
 - **The Intel CPU turns exp(NaN) into infinity** through OpenVINO. That can hide a NaN.
 
 The NPU has two compilers, `DRIVER` and `PLUGIN`. Both gave the same rules in every test here.
+
+## The same GPUs through PyTorch
+
+With PyTorch 2.16, also for 16-bit numbers:
+
+| | [NVIDIA GPU](nvidia-gpu-torch.toml) | [NVIDIA GPU, `torch.compile`](nvidia-gpu-torch-compile.toml) | [Intel GPU](intel-gpu-torch.toml) |
+|---|---|---|---|
+| Too large | infinity | infinity | infinity |
+| Results below 2^-14 | kept | kept | kept |
+| A matrix multiply rounds | once, at the end | once, at the end | once, at the end |
+| Between two steps | rounds | **keeps more digits**, until a result is stored | rounds |
+| `exp(x) / sum(exp(x))`, furthest off | 0.01% | 0.01% | 0.01% |
+
+- **`torch.compile` can hide a number that's too large.** It joins steps into one kernel, which reads 16-bit numbers and calculates in
+  32 bits. So `(a * a) * c` gave 256 where PyTorch without it gave infinity, because `a * a` didn't fit in 16 bits. With a matrix multiply
+  as one of the two steps, both gave infinity: the result in between was stored in 16 bits. So test a program the way it will run.
+  A question with this chip rounds after every step, and its answer says so.
+- **The Intel GPU is more exact here than through OpenVINO,** where a matrix multiply rounds on the way and a written-out softmax was up to
+  0.3% off.
+- **Not measured:** `torch.compile` on the Intel GPU. It needs Intel's `ocloc`, which this laptop doesn't have.

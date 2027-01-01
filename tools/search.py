@@ -408,6 +408,9 @@ def search(text, seconds=30, tries=3000):
         if not too:
             given = q.simpler(given, time.time() + 5)
         found = q.look(given)
+        if too and q.chip.zero is not None and q.chip.wider:
+            said = "this chip can keep more digits between steps, so there the old version may be right and only the new one wrong"
+            about["not covered"] = "; ".join([*([about["not covered"]] if "not covered" in about else []), said])
         return {"verdict": "wrong before too" if too else "broken", "with": kind,
                 "input": {k: show(v) for k, v in given.items()}, "right": show(found["right"]),
                 "after": show(found["after"]), "before": show(found["before"]), "off by": found["off"],

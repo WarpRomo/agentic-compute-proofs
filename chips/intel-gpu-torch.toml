@@ -1,0 +1,217 @@
+# How this chip calculates, measured by tools/chip.py on 2027-01-01. Don't change it by hand.
+chip = "Intel(R) Graphics [0x7d67]"
+"32 bits are really 16" = false
+through = "PyTorch 2.16.0+xpu, xpu"
+settings = "one step at a time"
+assumed = [  # not measured
+    "Inputs that weren't tried follow the same rules. Each rule was tried on 8 to a few thousand inputs.",
+    "Other shapes and sizes, and longer programs, follow the same rules.",
+    "The compiler replaces no other pattern of steps by its own. Only exp(x) / sum(exp(x)) was tried.",
+    "Other versions and settings of the software follow the same rules. They belong to the chip and the software together.",
+    "The search treats log, tanh, sin, cos and powers like exp, and averages like sums. They weren't measured.",
+    "A limit on rounding errors takes exp to be at most 1.5 times as far off as measured. Steps that don't round to the nearest number, too.",
+]
+not_run = []
+
+[16."multiply"]
+"tested" = 103
+"rounds" = "to the nearest"
+"off by at most" = 0.5
+"relative error" = 0.000477
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[16."add"]
+"tested" = 100
+"rounds" = "to the nearest"
+"off by at most" = 0.5
+"relative error" = 0.000478
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[16."subtract"]
+"tested" = 100
+"rounds" = "to the nearest"
+"off by at most" = 0.5
+"relative error" = 0.000461
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[16."divide"]
+"tested" = 106
+"rounds" = "to the nearest"
+"off by at most" = 0.499
+"relative error" = 0.000452
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[16."exp"]
+"tested" = 3951
+"rounds" = "to the nearest"
+"off by at most" = 0.5
+"relative error" = 0.000473
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+
+[16."sqrt"]
+"tested" = 154
+"rounds" = "to the nearest"
+"off by at most" = 0.491
+"relative error" = 0.00042
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[16."sum"]
+"tiny inputs" = "counted"
+"127 small numbers next to a large one" = "counted"
+"2047 small numbers next to a large one" = "counted"
+
+[16."digits between steps"]
+"tested" = 225
+"rounds" = "after every step"
+
+[16."large between steps"]
+"tested" = 256
+"rounds" = "after every step"
+
+[16."tiny between steps"]
+"tested" = 240
+"rounds" = "after every step"
+
+[16."matmul"]
+"relative error" = 0.000122
+"rounded once at the end" = true
+"too large on the way, in a product" = "fine"
+"too large on the way, adding up" = "fine"
+"tiny products that add up" = "fine"
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"digits while adding up" = 24
+"127 small numbers next to a large one" = "counted"
+"2047 small numbers next to a large one" = "counted"
+
+[16."sum of products"]
+"relative error" = 0.000275
+"rounded once at the end" = false
+"too large on the way, in a product" = "wrong in 32 of 32"
+"too large on the way, adding up" = "fine"
+"tiny products that add up" = "fine"
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"digits while adding up" = "at least 15"
+"127 small numbers next to a large one" = "counted"
+"2047 small numbers next to a large one" = "counted"
+
+[16."softmax written out"]
+"relative error" = 0.000127
+"as good as its steps" = true
+
+[32."multiply"]
+"tested" = 101
+"rounds" = "to the nearest"
+"off by at most" = 0.498
+"relative error" = 5.56e-08
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[32."add"]
+"tested" = 100
+"rounds" = "to the nearest"
+"off by at most" = 0.5
+"relative error" = 5.8e-08
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[32."subtract"]
+"tested" = 100
+"rounds" = "to the nearest"
+"off by at most" = 0.5
+"relative error" = 5.88e-08
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[32."divide"]
+"tested" = 101
+"rounds" = "to the nearest"
+"off by at most" = 0.498
+"relative error" = 5.22e-08
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[32."exp"]
+"tested" = 3955
+"rounds" = "not always to the nearest"
+"off by at most" = 2.07
+"relative error" = 1.65e-07
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"infinity and NaN" = "as usual"
+
+[32."sqrt"]
+"tested" = 153
+"rounds" = "to the nearest"
+"off by at most" = 0.489
+"relative error" = 5.39e-08
+"infinity and NaN" = "as usual"
+"tiny inputs" = "counted"
+
+[32."sum"]
+"tiny inputs" = "counted"
+"127 small numbers next to a large one" = "counted"
+"2047 small numbers next to a large one" = "counted"
+
+[32."digits between steps"]
+"tested" = 251
+"rounds" = "after every step"
+
+[32."large between steps"]
+"tested" = 256
+"rounds" = "after every step"
+
+[32."tiny between steps"]
+"tested" = 244
+"rounds" = "after every step"
+
+[32."matmul"]
+"relative error" = 7.68e-08
+"rounded once at the end" = false
+"too large on the way, in a product" = "wrong in 32 of 32"
+"too large on the way, adding up" = "wrong in 32 of 32"
+"tiny products that add up" = "fine"
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"digits while adding up" = 24
+"127 small numbers next to a large one" = "wrong, 0.76 to 1.01 times their sum"
+"2047 small numbers next to a large one" = "counted"
+
+[32."sum of products"]
+"relative error" = 4.47e-08
+"rounded once at the end" = false
+"too large on the way, in a product" = "wrong in 32 of 32"
+"too large on the way, adding up" = "wrong in 15 of 32"
+"tiny products that add up" = "fine"
+"too large" = "becomes infinity"
+"too small" = "keeps them"
+"digits while adding up" = 24
+"127 small numbers next to a large one" = "counted"
+"2047 small numbers next to a large one" = "counted"
+
+[32."softmax written out"]
+"relative error" = 1.84e-07
