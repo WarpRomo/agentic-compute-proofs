@@ -361,12 +361,14 @@ def settings(name, bits):
     return {
         "zero": zero,
         "adds in 16 bits": few,
+        "digits": {k: int(str(v["digits while adding up"]).split()[-1]) for k, v in (("matmul", rules["matmul"]), ("sum", both))},  # surely kept
         "more digits between steps": between == {"only at the end"},
         "also after a matmul": rules.get("large after a matmul", {}).get("rounds") == "only at the end",
         "relative error": max(v["relative error"] for k, v in steps.items() if k in ONE and k != "exp"),
         "not covered": notes,  # (if a question has all these words, a sentence)
         "zero inputs": {k for k, v in steps.items() if v.get("tiny inputs", "counted") != "counted"},
-        "stops": {k for k, v in steps.items() if v.get("too large") == "becomes the largest number"},
+        "stops": {k for k, v in steps.items() if v.get("too large") == "becomes the largest number"}
+                 | ({"sum"} if both.get("too large") == "becomes the largest number" else set()),
         "exp error": steps["exp"]["relative error"] * 1.5,  # a few thousand inputs may have missed the worst one
         "chip": file["chip"], "through": file["through"],
     }  # fmt: skip
@@ -388,6 +390,7 @@ ASSUMED = [
     "Other versions and settings of the software follow the same rules. They belong to the chip and the software together.",
     "The search treats log, tanh, sin, cos and powers like exp, and averages like sums. They weren't measured.",
     "A limit on rounding errors takes exp to be at most 1.5 times as far off as measured. Steps that don't round to the nearest number, too.",
+    "A limit on rounding errors counts on as many digits while adding up as were measured. For \"at least 15\", that's one row of 16 numbers for each count of digits from 2 to 15.",
 ]
 
 

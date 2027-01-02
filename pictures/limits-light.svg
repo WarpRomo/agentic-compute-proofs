@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 332" role="img" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
-<title>Proved limits on the error in 16-bit numbers, and the worst error found. Attention 1,024 keys: 5.3% proved, 0.11% found; Softmax attention 128 keys: 1.9% proved, 0.11% found; The same, if the chip turns tiny numbers into 0: 3.5% proved, 1.4% found; Size of a row divided by its largest first: 0.26% proved, 0.11% found</title>
+<title>Proved limits on the error in 16-bit numbers, and the worst error found. Attention 1,024 keys: 5.3% proved, 0.11% found; Softmax attention 128 keys: 1.9% proved, 0.11% found; The same, if the chip turns tiny numbers into 0: 3.5% proved, 1.5% found; Size of a row divided by its largest first: 0.26% proved, 0.11% found</title>
 <rect width="600" height="332" fill="#ffffff"/>
 <text x="16.0" y="30.0" font-size="19" fill="#191919" text-anchor="start" font-weight="600">How far off 16-bit numbers can make a kernel</text>
 <rect x="16.0" y="48.0" width="12.0" height="12.0" rx="2" fill="#257de0"/>
@@ -22,8 +22,8 @@
 <text x="16.0" y="242.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">turns tiny numbers into 0</text>
 <path d="M226.0 208.0 h196.8 q4 0 4 4 v10 q0 4 -4 4 h-196.8 z" fill="#257de0"/>
 <text x="434.8" y="222.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">3.5%</text>
-<path d="M226.0 229.0 h76.3 q4 0 4 4 v10 q0 4 -4 4 h-76.3 z" fill="#8c8c8c"/>
-<text x="314.3" y="243.0" font-size="14" fill="#191919" text-anchor="start" font-weight="400">1.4%</text>
+<path d="M226.0 229.0 h82.0 q4 0 4 4 v10 q0 4 -4 4 h-82.0 z" fill="#8c8c8c"/>
+<text x="320.0" y="243.0" font-size="14" fill="#191919" text-anchor="start" font-weight="400">1.5%</text>
 <text x="16.0" y="285.0" font-size="16" fill="#191919" text-anchor="start" font-weight="400">Size of a row</text>
 <text x="16.0" y="304.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">divided by its largest first</text>
 <path d="M226.0 270.0 h10.9 q4 0 4 4 v10 q0 4 -4 4 h-10.9 z" fill="#257de0"/>

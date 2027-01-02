@@ -31,7 +31,7 @@ def before(x, y, h, m, a):
         for v in row:
             a = maximum(a, abs(v))
     z = clip(r, -50, a) + sqrt(square(top)) + last + count + exp(minimum(a, 2) - 3) + 2 ** -abs(a)
-    z = z + cumsum(x) + len(x) * ones(m.shape) + arange(x.shape[0]) + full(len(x), 2.5) + zeros_like(x)
+    z = z + (abs(x) + 1) ** a + x ** y + cumsum(x) + len(x) * ones(m.shape) + arange(x.shape[0]) + full(len(x), 2.5) + zeros_like(x)
     u = log(abs(a) + 1) if (a < 1 or a == 2) and isfinite(a) else 0.25
     w = any(h & ~(x > y)) | all(x != y) | isinf(a)
     return where(w, z * u, z / (1 + sum(square(q)))) + prod(x) + dot(x, y)
@@ -48,6 +48,13 @@ REFUSED = {
     "def before(x):\n    if sum(x) > 0: y = 1\n    return x + y": "no value here",
     "def before(x):\n    for v in x: t = v\n    return x + t": "changes nothing",
 }
+WHOLE_REFUSED = {
+    "def before(x): return x / 2": "don't have",
+    "def before(x): return x + 200": "no int8 number",
+    "def before(x): return exp(x)": "don't have",
+    "def before(x): return x.mean()": "don't have",
+    "def before(x): return x + 0.5": "don't have",
+}
 # How many comparisons no input tried at the border. There < and <= give the same, or only differ if exp gives exactly 2^-12
 HARMLESS = {"skip_masked_max": 1, "skip_masked_max_right": 1, "tiny_weights": 1, "softmax_of_half_squared": 2, "divide_at_the_end": 2}
 # A wrong word in the translation, as a mistake in translate.py would make it
@@ -55,7 +62,8 @@ MISTAKES = [(" + ", " - "), (" * ", " + "), (" / ", " * "), ("sum n", "sum (n - 
             ("Calc.less", "atMost"), ("then", "then Calc.nan else if false then"), ("Calc.exp ", "Calc.exp2 "), (" - ", " + ")]  # fmt: skip
 NUMBERS = """import Model.Asked
 open ComputeProofs Asked
-instance : Functions ℚ := ⟨fun _ => 1, fun _ => 1, fun _ => 0, fun _ => 0, fun _ => 1⟩
+instance : Functions ℚ := ⟨fun _ => 1, fun _ => 1, fun _ => 0, fun _ => 0, fun _ => 1, fun x y => x ^ y.num, fun x => x.den == 1,
+  fun x => x.den == 1 && x.num % 2 != 0⟩
 def float : Ieee ℚ → Float
   | .real q => Calc.rat q | .minusZero => -0.0 | .inf => 1 / 0 | .minusInf => -1 / 0 | .nan => 0 / 0
 def same (a : Ieee ℚ) (b : Float) : Bool := (float a).toBits == b.toBits || (float a).isNaN && b.isNaN
@@ -64,11 +72,14 @@ def two (f : {F : Type} → [Calc F] → F → F → F) : Bool := all.all fun a 
 def asks (f : {F : Type} → [Calc F] → F → F → Bool) : Bool := all.all fun a => all.all fun b => f a b == f (float a) (float b)
 /-- exp(0) = 1, log(1) = 0 and sqrt(1) = 1 are the only ordinary numbers that ℚ can try here. -/
 def one (f : {F : Type} → [Calc F] → F → F) (at_ : List (Ieee ℚ)) : Bool := at_.all fun a => same (f a) (f (float a))
+/-- Ordinary numbers only have a power in ℚ if the exponent is whole. -/
+def powers : Bool := all.all fun a => all.all fun b =>
+  (decide (0 < a.val) && b.val.den != 1) || same (Calc.pow a b) (Calc.pow (float a) (float b))
 def special : List (Ieee ℚ) := [.minusZero, .inf, .minusInf, .nan]
 #eval [two Calc.add, two Calc.sub, two Calc.mul, two Calc.div, two larger, two smaller, asks Calc.less, asks Calc.equal, asks atMost,
   one Calc.neg all, one Calc.abs all, one Calc.exp (.real 0 :: special), one Calc.exp2 (.real 0 :: special),
   one Calc.log (.real 1 :: .real 0 :: .real (-1) :: special), one Calc.log2 (.real 1 :: .real 0 :: .real (-1) :: special),
-  one Calc.sqrt (.real 1 :: .real (-1) :: special), asks fun a _ => isNaN a, asks fun a _ => isInf a, asks fun a _ => isFinite a]
+  one Calc.sqrt (.real 1 :: .real (-1) :: special), asks fun a _ => isNaN a, asks fun a _ => isInf a, asks fun a _ => isFinite a, powers]
 """
 
 
@@ -78,13 +89,23 @@ def test_numbers():
         (Path(folder) / "Numbers.lean").write_text(NUMBERS, encoding="utf-8")
         lean, path = check.lean_home()
         worked, said = check.run(str(lean / "lean"), "Numbers.lean", folder=folder, LEAN_PATH=path)
-    assert worked and said.count("true") == 19 and "false" not in said, said
+    assert worked and said.count("true") == 20 and "false" not in said, said
 
 
 def test_questions():
     for path in sorted((HERE / "questions").glob("*.py")):
         found = translate.claim_for(path.read_text(encoding="utf-8"))
         assert "claim" in found and len(found["missed"]) <= HARMLESS.get(path.stem, 0), (path.name, found)
+
+
+def test_whole():
+    """Whole numbers. Lean runs the claim's own definitions here, and has to give exactly what Python gives."""
+    for path in sorted((HERE / "whole").glob("*.py")):
+        found = translate.claim_for(path.read_text(encoding="utf-8"))
+        assert "claim" in found and not found["missed"], (path.name, found)
+    for code, why in WHOLE_REFUSED.items():
+        found = translate.claim_for(f"bits = 'int8'\ninputs = {{'x': ('n',)}}\n{code}\ndef after(x): return x\n")
+        assert why in found.get("problem", ""), (code, found)
 
 
 def test_claims():
@@ -129,6 +150,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     test_numbers()
     test_questions()
+    test_whole()
     test_claims()
     test_many()
     test_refused()

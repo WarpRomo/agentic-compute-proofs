@@ -47,7 +47,7 @@ def apart(x, y):
     place = [np.where(v.view(np.int16) < 0, -(v.view(np.int16).astype(int) & 0x7FFF), v.view(np.int16).astype(int)) for v in (x, y)]
     same, both = (x == y) | (np.isnan(x) & np.isnan(y)), np.isfinite(x) & np.isfinite(y)
     steps = np.where(same, 0, np.abs(place[0] - place[1]))
-    return f"{same.mean():.0%} the same, at most {steps[both].max(initial=0)} steps apart, {np.sum(np.isfinite(x) != np.isfinite(y)) + np.sum(np.isnan(x) != np.isnan(y))} differ in infinity or NaN"
+    return f"{same.sum():,} of {same.size:,} the same, at most {steps[both].max(initial=0)} steps apart, {np.sum(np.isfinite(x) != np.isfinite(y)) + np.sum(np.isnan(x) != np.isnan(y))} differ in infinity or NaN"
 
 
 def compare(path):

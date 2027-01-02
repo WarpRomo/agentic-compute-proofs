@@ -13,6 +13,7 @@ A question is a small Python file, or a .md file with one ```python block:
     loops = {"key": 128}     # the most steps of each loop
     inputs = {"score": (-8, 8, "key"), "value": (-1, 1, "key")}    # smallest, largest, and its loops
     exact = ["key"]          # loops that always have all their steps. May be left out
+    adds = {"key": 7}        # if the chip adds in a tree: the most additions that one number goes through. Taken on your word
     within = 0.02            # how far off is still fine. May be left out
 
     def kernel(score, value):
@@ -125,6 +126,12 @@ class Step:
     def __abs__(self):
         return self.q.abs(self)
 
+    def decides(self, *_):
+        raise TypeError("a kernel can't decide by a number here (if, and, or, not, ==). Use maximum(a, b), or ask about each side by itself")
+
+    __bool__ = __eq__ = __ne__ = __lt__ = __le__ = __gt__ = __ge__ = decides
+    __hash__ = object.__hash__
+
 
 def under(step):
     """The step itself, below roundings and facts, which don't change its exact value or size."""
@@ -136,7 +143,7 @@ def under(step):
 def same(a, b):
     """Surely the same exact value."""
     a, b = under(a), under(b)
-    plain = lambda step: [x for x in step.text.split() if x not in ("chip", "adding", "forExp", "unrounded", "taken")]
+    plain = lambda step: [x for x in step.text.split() if x not in ("chip", "adding", "summing", "forExp", "unrounded", "taken")]
     return a is b or plain(a) == plain(b) and len(a.parts) == len(b.parts) and all(map(same, a.parts, b.parts))
 
 
@@ -150,7 +157,7 @@ def quotient(step):
     """(a, y, False) for a / y, and (a, y, True) for a * (1 / y)."""
     if step.word == "div":
         return step.parts[0], under(step.parts[1]), False
-    if step.word == "mul" and (below := reciprocal(step.parts[1])):
+    if step.word == "mul" and (below := reciprocal(step.parts[1])) is not None:
         return step.parts[0], below, True
     return None
 
@@ -200,6 +207,9 @@ class Question:
             raise ValueError("names may only have letters, digits and _")
         if any(len(x) < 2 or x[0] > x[1] or set(x[2:]) - set(space["loops"]) for x in space["inputs"].values()):
             raise ValueError("an input is (smallest, largest, and its loops)")
+        most = 65504 if bits == 16 else float(np.finfo(np.float32).max)
+        if large := [name for name, x in space["inputs"].items() if max(abs(x[0]), abs(x[1])) > most]:
+            raise ValueError(f"{large[0]} can be larger than {most:,.6g}, the largest {bits}-bit number")
         self.loops, self.within = dict(space["loops"]), space.get("within")
         self.deep = space.get("adds", {})
         stops = bool(space.get("stops_at_largest", False))
@@ -207,6 +217,17 @@ class Question:
         self.notes = [said for words, said in found["not covered"] if len(words) > 1 and words[0] in text] if "chip" in space else []
         self.plain = Rule(bits, zero, worst if "chip" in space else None, name="chip", stops=stops)
         self.adding = Rule(sums, zero if sums == bits else 0, name="adding", stops=stops)
+        if self.deep:
+            self.notes.append(f"this takes your word that no number goes through more additions than `adds` says: {self.deep}")
+        self.summing = self.adding  # total() may keep fewer digits than dot()
+        if "chip" in space:
+            self.adding.part, few = max(self.adding.part, Fraction(1, 2 ** found["digits"]["matmul"])), Fraction(1, 2 ** found["digits"]["sum"])
+            if few > self.adding.part:
+                self.summing = Rule(sums, zero if sums == bits else 0, name="summing", stops=stops)
+                self.summing.part = few
+                if re.search(r"\btotal\b", text):
+                    self.notes.append(f"total() is only known to keep {found['digits']['sum']} digits while adding up, so the limit counts no more")
+            self.notes.append("exp, and steps that don't round to the nearest number, count as 1.5 times as far off as measured. They could still be worse")
         self.for_exp = Rule(bits, zero, space.get("exp_error"), name="forExp", stops=stops)
         self.taken = Rule(bits, zero, name="taken", stops=stops)  # a tiny input that a step takes as 0. Nothing else is rounded there
         self.taken.part, self.takes_as_0 = Fraction(0), found["zero inputs"] if "chip" in space else set()
@@ -275,9 +296,9 @@ class Question:
         shape[at] = given[None][at]
         return np.broadcast_to(a, shape)
 
-    def total(self, a, loop, says=None):
+    def total(self, a, loop, says=None, rule=None):
         a, at = self.step(a), self.axes.index(loop)
-        rule, most, deep = self.adding, self.loops[loop], self.deep.get(loop, self.loops[loop])
+        rule, most, deep = rule or self.summing, self.loops[loop], self.deep.get(loop, self.loops[loop])
 
         if self.share_of(under(a), at, 1) and not self.share_of(under(a), at, 0):
             a = self.turned(a)
@@ -295,7 +316,7 @@ class Question:
     def dot(self, a, b, loop):
         a, b = self.step(a), self.step(b)
         product = Step(self, "mul unrounded {0} {1}", lambda given, chip, a, b: a * b, a, b, says=f"{a.says} * {b.says}")
-        return self.total(product, loop, f"dot({a.says}, {b.says})")
+        return self.total(product, loop, f"dot({a.says}, {b.says})", self.adding)
 
     def known(self, a, lo, hi, size=None):
         """A fact about the exact value. If `a` is a step that rounds, the fact comes before its rounding."""
@@ -392,7 +413,7 @@ class Question:
         weight, score = under(a), None
         if weight.word == "exp":
             score = under(weight.parts[0])
-        if score and score.word == "sub" and (top := under(score.parts[1])).word == "top":
+        if score is not None and score.word == "sub" and (top := under(score.parts[1])).word == "top":
             if top.more[0] == str(at) and same(top.parts[0], score.parts[0]):
                 return self.seeing("from_one", at, step, score.parts[0])
         if share := self.share_of(weight, at, 0):
@@ -403,7 +424,7 @@ class Question:
         return self.over(self.two("div", a, b, np.divide, "/"))
 
     def times(self, a, b):
-        if reciprocal(a) and not reciprocal(b):
+        if reciprocal(a) is not None and reciprocal(b) is None:
             a, b = b, a
         return self.over(self.two("mul", a, b, np.multiply, "*"))
 
@@ -492,7 +513,9 @@ def search(q, seconds):
         return np.clip(random.choice([-1, 1], shape) * max(abs(lo), abs(hi)) * 10.0 ** random.uniform(-6, 0, shape), lo, hi)
 
     def stored(x, lo, hi):
-        return np.clip(q.plain.store(x), lo, hi)
+        """An input as the chip's memory has it. Tiny ones stay: only a step may take them as 0."""
+        with np.errstate(over="ignore"):
+            return np.clip(np.asarray(x).astype(q.plain.kind).astype(np.float64), lo, hi)
 
     while time.time() < end or not tried:
         if best is None or random.random() < 0.5:
@@ -553,7 +576,7 @@ def rule_files(names=("rounding", "ranges", "average_facts", "row_size_facts")):
 
 def in_lean(q):
     """(the kernel as Lean definitions, a name for each step, a line that prints the limits of each)"""
-    lines = [f"def {r.name} : Rule := {r.lean()}" for r in (q.plain, q.adding, q.for_exp, *([q.taken] if q.takes_as_0 else []))]
+    lines = [f"def {r.name} : Rule := {r.lean()}" for r in (q.plain, q.adding, *([q.summing] if q.summing is not q.adding else []), q.for_exp, *([q.taken] if q.takes_as_0 else []))]
     steps = q.steps()
     names = {id(s): f"s{i}" for i, s in enumerate(steps)}
     lines += [f"def {names[id(s)]} : Program := {s.text.format(*(names[id(p)] for p in s.parts))}" for s in steps]
@@ -716,6 +739,9 @@ def answer(path, seconds=3, quick=False):
     if "limit" not in found:
         why = f"no limit: `{found['stopped at']}` may be too large for the chip's numbers, divide by something near 0, or the like"
         return found | {"verdict": "not settled", "why": why}
+    if worst > found["limit"] * (1 + 1e-9):  # this must never happen. Then a rule or `adds` is wrong, or this tool is
+        why = f"an input was found that is off by {worst:.3g}, more than the proved limit of {found.pop('limit'):.3g}. So don't trust that limit"
+        return found | {"verdict": "not settled", "why": why}
     if q.within is not None and found["limit"] > q.within:
         return found | {"verdict": "not settled", "why": "the proved limit is larger than that, but no input was found that is"}
     return found | {"verdict": "proved"}
@@ -737,7 +763,7 @@ def in_words(x):
     for fact in x["facts"]:
         lines.append(f"Assumed, not proved: {fact}")
     if "not covered" in x:
-        lines.append(f"Not covered: {x['not covered']}.")
+        lines.append(f"Careful: {x['not covered']}.")
     return "\n".join(lines)
 
 

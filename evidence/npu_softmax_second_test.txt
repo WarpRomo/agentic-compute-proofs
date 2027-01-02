@@ -1,0 +1,13 @@
+Intel(R) AI Boost, OpenVINO 2026.5.1-23908-ab249a03430-releases/2026/5.1
+16 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9782329970517009, "apart": 0.535216099661242, "sum": [0.998779296875, 1.00079345703125], "limit": 0.05511393360779875}, exceptions 0
+64 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9782329970517009, "apart": 0.5756330805495085, "sum": [0.9964599609375, 1.0018435716629028], "limit": 0.05511393360779875}, exceptions 0
+128 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9786586891969136, "apart": 0.5787432972329744, "sum": [0.99267578125, 1.0019243955612183], "limit": 0.05511393360779875}, exceptions 0
+256 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9789540083572832, "apart": 0.5787432972329744, "sum": [0.98486328125, 1.003551959991455], "limit": 0.05511393360779875}, exceptions 0
+512 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.979387428510118, "apart": 0.5808929806384953, "sum": [0.9696044921875, 1.008434534072876], "limit": 0.060477605094606375}, exceptions 0
+768 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9800586083302514, "apart": 0.592099410819432, "sum": [0.95263671875, 1.008434534072876], "limit": 0.07313412449217109}, exceptions 0
+1000 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9811563552799363, "apart": 0.5943111439751497, "sum": [0.9384765625, 1.0105047225952148], "limit": 0.1320467779932167}, exceptions 0
+1024 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9814555357896705, "apart": 0.5943111439751497, "sum": [0.93402099609375, 1.0105047225952148], "limit": 0.1320467779932167}, exceptions 0
+1024 keys, 8192 rows: worst so far as a part of what is assumed: {"zero": 0.9822357811980532, "apart": 0.5943111439751497, "sum": [0.9293212890625, 1.0153188705444336], "limit": 0.13488468876076226}, exceptions 0
+
+18432 rows, 0 exceptions. Largest error of the formula: 0.34% of the largest value, limit 2.5%
+code 0

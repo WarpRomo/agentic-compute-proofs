@@ -76,3 +76,15 @@ test showed. Only new rows can test it.
 - **The same limit:** 2.5% of the largest value. [The claim](../claims/npu_softmax_limit/Claim.lean) is changed in these rules only.
 - **The same test, with 5 new seeds,** run once. One exception means no limit, again.
 - If it passes, we say that it was the second attempt.
+
+## The second test passed
+
+Added on January 1, 2027, after [the one run](../evidence/npu_softmax_second_test.txt).
+
+- **No exception in 18,432 new rows.** A weight became 0 only up to 98% of the allowed size. Apart from the shared factor, the others used 60%
+  of what was allowed. The weights added up to between 0.929 and 1.015.
+- **The whole formula was at most 0.34% of the largest value off.**
+
+**We changed the claim before proving it,** because it assumed too much. It said that the formula's other steps only round. But this chip turned
+tiny products into 0 in our measurements, if they were added up afterwards, and this formula adds up products. Now every step may also be off by
+2^-14, which allows for that. With this the limit is **4%** of the largest value, plus 1/8192, and no longer 2.5%. The test's results stay below both.

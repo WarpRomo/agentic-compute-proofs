@@ -10,6 +10,7 @@ assumed = [  # not measured
     "Other versions and settings of the software follow the same rules. They belong to the chip and the software together.",
     "The search treats log, tanh, sin, cos and powers like exp, and averages like sums. They weren't measured.",
     "A limit on rounding errors takes exp to be at most 1.5 times as far off as measured. Steps that don't round to the nearest number, too.",
+    "A limit on rounding errors counts on as many digits while adding up as were measured. For \"at least 15\", that's one row of 16 numbers for each count of digits from 2 to 15.",
 ]
 not_run = []
 

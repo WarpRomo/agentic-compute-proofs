@@ -12,17 +12,22 @@ can say, such as the chip's number type.
 python tools/search.py tests/questions/skip_masked_unchecked.py
 ```
 
-It tries thousands of inputs with zeros, infinity, NaN and very large numbers. The right answer is the old version in 64 bits.
+It tries thousands of different inputs with zeros, infinity, NaN, very large numbers, and numbers up to the limits that your question names. The answer shows the smallest and largest ones. The right answer is the old version in 64 bits, and with
+about 60 digits where the two versions differ.
 
 | Answer | Meaning |
 |---|---|
 | **Broken** | The new version is wrong on an input where the old one isn't |
 | **Wrong before too** | Wherever it found the new version wrong, the old one was about as wrong |
-| **Nothing found** | No proof. It's a question for Lean |
+| **Nothing found** | No proof. It's a question for Lean. An error that rounding the inputs a little would cause too counts as fine, and the answer says how often that happened |
 
 It is a simple picture of a chip: every result of a NumPy operation is rounded, but a real chip may keep more digits inside a
 sum. For a chip that was measured, name it: `chip = "intel-npu"`. [chips/](../chips) has the measured ones, and says how to
 measure another.
+
+**Whole numbers:** with `bits = "int32"` and so on, results that get too large wrap around, and both versions have to give exactly
+the same. Where the old version has no answer, such as `x // 0`, the new one may give anything. Where only the new one has none, it's broken. `bits = "whole"` is for numbers that
+never get too large, such as places in a table. [Examples](../tests/whole), [all rules](../tools/whole.py)
 
 **How far off can it be because of rounding?** That's a question of its own, and needs no proving agent:
 
@@ -49,6 +54,9 @@ Nobody has to write the claim:
 - **The translation is tested.** Lean runs it in 64-bit numbers on random inputs and has to give what Python gives. The inputs are
   chosen so that every comparison comes out both ways, and the answer says where that didn't work.
 - **Rounding isn't covered.** The search and `tools/rounding.py` are for that.
+- **Whole numbers wrap around in the claim too,** at every step, as in the search. If the search finds a broken input, Lean calculates it too and confirms it, without an
+  agent. The test of the translation runs the claim's own definitions. An `if` can't depend on a number that may have no answer, such as
+  `x // y`. Write `where()`, which can.
 
 If a question uses something that the translation doesn't know, `ask` says what. Then someone you trust writes the claim, in plain
 words and in Lean, like those in [claims/](../claims), and starts the agent with:
@@ -61,6 +69,10 @@ python loop/loop.py report my-first-run
 You start the agent yourself, in any coding agent that can read and write files and run commands. We tested with Claude Code. It gets the claim and the definitions, but no finished
 proofs, and may prove the claim or prove that it's false. It can try things in Lean as often as it likes, and has 10 real
 tries. After each one it gets Lean's errors.
+
+The notes about each round are kept outside the agent's folder. `close` and `answer` check the proof again with definitions
+that are compiled from their source for that, and say so if the claim or the proof has changed. Nothing stops an agent that
+changes the checker itself, so for an answer that matters, check it in a fresh copy of this repo.
 
 After it has stopped, `python loop/loop.py close FOLDER --transcript LOG` reads its log and lists everything it touched
 outside its folder. Staying there is a rule in its prompt, not a wall. This only knows Claude Code's logs. For another agent, leave out
@@ -104,6 +116,10 @@ python tests/test_rounding.py  # random kernels never go past their proved limit
 python tests/test_translate.py # the translation into Lean agrees with Python, and mistakes in it are noticed
 python tests/test_ask.py       # a question becomes a claim, and an easier claim isn't accepted
 python tests/test_search.py    # the search agrees with Lean on four settled claims
+python tests/test_single.py    # the rounded 32-bit numbers in Lean give the same bits as NumPy
 python tests/test_chip.py      # the test programs find the rules of made-up chips, and the tools use them
+python tests/test_digits.py    # the exact results that the search compares with are exact
+python tests/test_outside.py   # every command of an agent that may look outside its folder is reported
+python tests/test_factors.py   # the check of skip_masked refuses what the proof doesn't allow. Needs tinygrad
 python tests/test_turns.py     # jobs wait for their turn, and a short turn ends when it should
 ```

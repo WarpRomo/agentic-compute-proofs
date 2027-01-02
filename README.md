@@ -40,26 +40,26 @@ values, each times a weight, and some are hidden by giving them weight 0. The li
 
 | Claim | Answer |
 |---|---|
-| Attention can skip hidden values if everything they are combined with is finite | [**Proved**](claims/skip_masked/Proof.lean) |
+| Attention can skip hidden values if everything they are combined with is finite, and the scores are only multiplied by positive numbers | [**Proved**](claims/skip_masked/Proof.lean) |
 | It can skip them without checking that | [**Broken**](claims/skip_masked_unchecked/Proof.lean) |
 | For 64 numbers from 1,000 to 2,000, it can leave out every weight below 1/4096 of the largest and stay within 1% | [**Broken**](claims/tiny_weights/Proof.lean) |
 | Flash Attention, which computes attention in pieces, may guess the largest score: in exact numbers, any guess gives the same answer | [**Proved**](claims/any_reference/Proof.lean) |
 | The limits on rounding errors below are right, for every kernel built from the same steps | [**Proved**](claims/rounding/Proof.lean) |
 
-[All 21 claims](claims/)
+[All 23 claims](claims/)
 
 **How far off can it be?** Small number formats are fast, but they round. [One command](tools/rounding.py) works out a limit, and a new
 kernel needs no new proof:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/limits-dark.svg">
-  <img alt="Proved limits on the error in 16-bit numbers, and the worst error found. Attention 1,024 keys: 5.3% proved, 0.11% found; Softmax attention 128 keys: 1.9% proved, 0.11% found; The same, if the chip turns tiny numbers into 0: 3.5% proved, 1.4% found; Size of a row divided by its largest first: 0.26% proved, 0.11% found" src="pictures/limits-light.svg" width="600">
+  <img alt="Proved limits on the error in 16-bit numbers, and the worst error found. Attention 1,024 keys: 5.3% proved, 0.11% found; Softmax attention 128 keys: 1.9% proved, 0.11% found; The same, if the chip turns tiny numbers into 0: 3.5% proved, 1.5% found; Size of a row divided by its largest first: 0.26% proved, 0.11% found" src="pictures/limits-light.svg" width="600">
 </picture>
 
 The limits are careful: the worst errors we found are 2 to 50 times smaller. They hold for certain inputs, and for a chip that rounds as the
 question says, also for `exp`. [Inputs and details](EXPLAINED.md#6-how-far-off-can-rounding-make-a-kernel)
 
-**Do real compiler passes follow the proved rules?** Three did, every time we checked: in 2,150 changed kernels, 57 programs and 25 kernels.
+**Do real compiler passes follow the proved rules?** Three did, every time we checked: in 2,150 changed kernels, most of them random, 57 programs and 25 kernels.
 [What that leaves open](EXPLAINED.md#5-three-real-compiler-passes-checked)
 
 ## Try it
@@ -90,16 +90,16 @@ python loop/loop.py start any_reference --name first  # prints the prompt for a 
 2. **Prove.** If it finds nothing, a program turns the two functions into a claim in [Lean](https://lean-lang.org), a language in which
    a computer checks every step of a proof. A fresh agent tries to prove or refute it, and isn't told which one we expect. Lean sends
    its errors back, and the agent has 10 tries.
-3. **Check.** A separate checker refuses proofs with gaps, extra assumptions or a changed claim. So you don't have to trust the agent's word,
-   as long as it can't change the checker itself. To be sure, check the proof in a fresh copy of this repo.
+3. **Check.** A separate checker refuses proofs with gaps, extra assumptions or a changed claim. So you don't have to take the agent's word for it,
+   as long as its files can't change the checker or Lean itself. To be sure, check the proof in a fresh copy of this repo, where it can do no harm.
 
 These proofs are about the math without rounding, unless a claim says otherwise.
 
 ## What an agent found
 
 May attention leave out every weight below 1/4096, if the answer may be off by 1%? The question was for up to 64 numbers from 1,000 to
-2,000. The search tried 1,762 inputs and found nothing. The
-proving agent found the mistake: many small weights.
+2,000. The search found nothing, today
+in 3,622 inputs. The proving agent found the mistake: many small weights.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/small-weights-dark.svg">
@@ -108,11 +108,11 @@ proving agent found the mistake: many small weights.
 
 ## How we test and measure
 
-- **We test the tools with planted mistakes.** The checker refuses 11 bad files, and the search finds what a reviewer saw it miss. The translation into Lean is compared with Python on
+- **We test the tools with planted mistakes.** The checker refuses 12 bad files, and the search finds what a reviewer saw it miss. The translation into Lean is compared with Python on
   random inputs.
 - **We compare with real chips.** For one compiler pass, we predicted three slightly wrong results on an NVIDIA GPU, and it gave
   [exactly those numbers](EXPLAINED.md#9-a-prediction-that-held-on-a-real-chip).
-- **Agents settled 20 of the 21 claims on their first try.** We picked these claims ourselves, so that's no measure of how often agents succeed.
+- **Agents settled 22 of the 23 claims on their first try.** We picked these claims ourselves, so that's no measure of how often agents succeed.
 
 [What we claim about the system, how sure we are, and what would prove it wrong](docs/CLAIMS.md)
 

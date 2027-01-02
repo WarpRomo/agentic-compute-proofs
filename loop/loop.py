@@ -110,6 +110,23 @@ def claim_in(run):
     return claim_of(run, read(run / "run.json")["claim"])
 
 
+def confirmed(text, found):
+    """For whole numbers, Lean only has to calculate the search's example. So this needs no agent."""
+    try:
+        claim, q, results, _ = translate.translate(text)
+    except (TypeError, ValueError) as problem:
+        return f"Lean didn't check this: {problem}"
+    with tempfile.TemporaryDirectory() as folder:
+        files = Path(folder) / "Claim.lean", Path(folder) / "Proof.lean"
+        files[0].write_text(claim, encoding="utf-8")
+        files[1].write_text("import Claim\n\n" + translate.refuted(q, results, found["example"]), encoding="utf-8")
+        with check.quiet():
+            verdict = check.check_answer(*files)
+    if verdict["verdict"] == "broken":
+        return "Lean calculated this example too, and agrees: the two versions are not always the same."
+    return f"Lean couldn't confirm this example, so look at it yourself. {verdict['problem']}"
+
+
 def ask(args):
     """No person is needed here: the claim is translated from the question, and the translation is tested."""
     run, text = WORK / args.name, Path(args.question).read_text(encoding="utf-8")
@@ -118,6 +135,8 @@ def ask(args):
     with check.quiet():
         found = search.ask(text)
     print(search.in_words(found))
+    if found["verdict"] == "broken" and isinstance(search.load(text).bits, str):
+        print(f"\n{confirmed(text, found)}")
     if found["verdict"] in ("broken", "error"):
         return
     with check.quiet():
@@ -128,12 +147,14 @@ def ask(args):
     (run / "claim/Claim.lean").write_text(made["claim"], encoding="utf-8")
     (run / "question.md").write_text(text, encoding="utf-8")
     write(run / "search.json", {k: v for k, v in found.items() if k != "example"})
+    whole = isinstance(search.load(text).bits, str)
+    left_out = "The real code." if whole else "Rounding, numbers that get too large or too small on the way, and the real code."
     missed = [f"The test of the translation never got there: {x}." for x in made["missed"]]
     about = {
         "says": made["says"],
-        "numbers": "exact ones, with infinity, NaN and -0, by the rules of IEEE 754. Nothing is rounded",
+        "numbers": made["numbers"],
         "assumes": ["The two Python functions are what the real program does, before and after."],
-        "not_covered": " ".join(["Rounding, numbers that get too large or too small on the way, and the real code.", *missed]),
+        "not_covered": " ".join([left_out, *missed]),
         "from": f"translated from the question, and the same as its Python on {made['tested']} inputs",
     }
     lines = [f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in about.items()]
@@ -144,18 +165,26 @@ def ask(args):
     write(run / "run.json", read(run / "run.json") | {"within": args.within})
 
 
+def unsettled(state):
+    """Why a round that isn't settled isn't. A note that says "proved" here was changed by someone, or its proof didn't hold."""
+    last = state["tries"][-1] if state["tries"] else {"problem": "no try was made"}
+    problem = last.get("problem") or "a try was noted as settled, but the round wasn't. Its proof didn't hold when it was checked again, or the notes were changed"
+    return {"verdict": "not settled", "problem": problem, "axioms": []}
+
+
 def answer(args):
     """The whole answer to a question: with rounding from the search, and without it from Lean."""
     run = WORK / args.name
     folder = rounds(run)[-1]
     found, last, claim = read(run / "search.json"), read(kept(folder)), same_claim(run)
-    none = {"verdict": "not settled", "problem": "no try was made", "axioms": []}
-    verdict = again(folder, last) or (last["tries"][-1] if last["tries"] else none)
+    made = check.about(claim).get("numbers", "")
+    verdict = again(folder, last) or unsettled(last)
     print(check.in_words(claim, verdict))
     print(f"\nThe claim's fingerprint: {check.fingerprint(claim)[:16]}")
-    if verdict["verdict"] == "broken" and not read(run / "run.json").get("within"):
+    if verdict["verdict"] == "broken" and not read(run / "run.json").get("within") and "int" not in made and "whole" not in made:
+        print("\nThe example may use numbers that no chip has, such as 1/3. So run it on the chip before you give up the idea.")
         print("\nThe two may still be close. To ask if they stay within the question's `error`, use `ask` with --within.")
-    print(f"\nWith rounding, we only searched:\n{search.in_words(found)}")
+    print(f"\n{'The search, without a proof' if 'whole' in made or 'int' in made else 'With rounding, we only searched'}:\n{search.in_words(found)}")
 
 
 def start(args):
@@ -291,17 +320,39 @@ def calls(log):
     return used, tokens
 
 
+def in_folder(said, fine, home):
+    """Does every command name one of these places, or run in one after `cd`? Returns where the shell is now, and if not."""
+    try:
+        text = json.loads(said).get("command", "")
+    except (ValueError, AttributeError):
+        text = said
+    text = re.sub(r"<<-?\s*(['\"]?)(\w+)\1(.*?)\n.*?\n\s*\2\b", r" \3", text.replace("\\", "/"), flags=re.DOTALL)  # what goes into a file isn't a command
+    text, lost = re.sub(r"(?<![\w/:])/([a-zA-Z])/", lambda m: f"{m[1].upper()}:/", text), False
+    named = lambda part: any(place.lower() in part.lower() for place in fine if place != "/dev/null")
+    for part in re.split(r"&&|\|\||;|\n", text):
+        words = part.split("|")[0].split()
+        if not words or words[0] in ("echo", "sleep", "true", "date", "#") or re.fullmatch(r"\w+=\S*", part.strip()):
+            continue
+        if words[0] in ("cd", "Set-Location", "pushd"):
+            home = named(part) or home and not re.search(r"\.\.|claims|ComputeProofs", part)
+        lost = lost or not home and not named(part)
+    return home, lost
+
+
 def outside(used, folder):
     """Tool calls that go online, or name a place that isn't the agent's folder or Mathlib. Agents start in
     this repo, which has finished answers in claims/, so a search without a folder counts too."""
     fine = [folder.as_posix(), MATHLIB.as_posix(), (HOME / "loop/loop.py").as_posix(), "/dev/null"]
-    found = []
+    found, home = [], False  # home: an earlier command went to one of these places, so names without a folder mean files there
     for name, said in used:
         text = said.replace("\\\\", "/").replace("\\n", " ").replace("\\", "/")
-        text = re.sub(r"(?<![\w/])/([a-zA-Z])/", lambda m: f"{m[1].upper()}:/", text)
+        text = re.sub(r"(?<![\w/:])/([a-zA-Z])/", lambda m: f"{m[1].upper()}:/", text)
         for place in fine:
             text = re.sub(re.escape(place), "", text, flags=re.IGNORECASE)
         here = name in ("Glob", "Grep") and '"path"' not in said or re.search(r"\b(claims|ComputeProofs)/", text)
+        if name in ("Bash", "PowerShell"):
+            home, lost = in_folder(said, fine, home)
+            here = here or lost
         if here or name.startswith(("Web", "mcp__")) or re.search(r"[a-zA-Z]:/|\.\./|~/|/mnt/|\$HOME", text):
             found.append(f"{name}: {said[:200]}")
     return found
@@ -310,7 +361,7 @@ def outside(used, folder):
 def again(folder, state):
     """Check a settled answer once more, from the files alone. Only this verdict counts."""
     if state["verdict"] == "not settled":
-        return None
+        return None  # whatever a note about a try says
     found = check.check_answer(same_claim(folder.parent), folder / "Proof.lean", fresh=True)
     if found["verdict"] != state["verdict"]:
         print(f"CAREFUL: {kept(folder)} says {state['verdict']}, but the proof in this folder gives {found['verdict']}. {found['problem'] or ''}")
@@ -343,8 +394,7 @@ def report(args):
         state = read(kept(folder))
         print(f"## {folder.name}: {state['verdict']}, {len(state['tries'])} tries, {state['looks']} looks,"
               f" {state.get('minutes', '?')} minutes, tokens {state.get('tokens', 'not counted')}")  # fmt: skip
-        if state["tries"]:
-            print(check.in_words(claim, state["tries"][-1]))
+        print(check.in_words(claim, again(folder, state) or unsettled(state)))
         if (path := folder / "lessons.json").exists():
             print(json.dumps(read(path), indent=1, ensure_ascii=False))
 

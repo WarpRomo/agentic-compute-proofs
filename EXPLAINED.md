@@ -118,7 +118,7 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 
 **Proved, for every mask made of comparisons, and, or, not and if:**
 - [If the formula says a block is hidden](claims/masked_blocks/Claim.lean), every number in it is.
-- [Skipping those blocks](claims/skip_blocks/Claim.lean) gives exactly the same sum and the same largest score, with rounding, infinity and NaN, if nothing that a hidden number is combined with is infinite or NaN.
+- [Skipping those blocks](claims/skip_blocks/Claim.lean) gives exactly the same sum and the same largest score, with rounding, infinity and NaN, if nothing that a hidden number is combined with is infinite or NaN, and scores are only multiplied by positive numbers.
 
 **Checked on the real pass:** we compiled 57 attention programs with all of the compiler's Intel passes, without a GPU. For each kernel, [our script](bridge/masks.py) makes the pass's change once more and compares, checks that the mask is the program's own, and that everything a hidden number is combined with is tested for infinity and NaN. Then [Lean](bridge/CompareMasks.lean) works out the proved formula and compares it with the pass's. All 64 formulas agree at each of 2.7 million places, which is every place these kernels have.
 
@@ -135,7 +135,9 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 
 **What could go wrong?** The kernel only tests the values for infinity and NaN, not the scores or the largest one so far. Is that enough?
 
-**[Proved](claims/running_skip/Claim.lean): yes,** with rounding, whatever the scores are. If the largest score becomes infinite or NaN, the answer is NaN with and without skipping, so skipping hides nothing. The rules this needs are in [Model/OneKernel.lean](Model/OneKernel.lean), with a proof that they don't contradict each other. **One of them is too strong for real chips:** it says that dividing by 0 and by -0 gives the same. Real chips give infinity and minus infinity. In the kernel the total starts at 0 and only adds weights, which are never negative, so it should never be -0. But this claim doesn't say so, and it doesn't cover standard rounded numbers yet.
+**[Proved](claims/running_skip_signed/Claim.lean): yes,** with rounding, whatever the scores are, if the total starts at 0 and weights never have a minus sign. We read that in the pass's code, and our script below doesn't check it. If the largest score becomes infinite or NaN, the answer is NaN with and without skipping, so skipping hides nothing. The rules this needs are in [Model/SignedKernel.lean](Model/SignedKernel.lean), and [rounded 32-bit numbers follow them](claims/rounded_numbers/Claim.lean).
+
+**An earlier claim said less than we thought.** [It](claims/running_skip/Claim.lean) needs the rule that dividing by 0 and by -0 gives the same. Real chips give infinity and minus infinity, so it says nothing about them. We noticed that while trying to show that rounded numbers follow the rules, and a reviewer who read the older version found it too.
 
 **Checked on the real pass,** in 57 programs compiled with all of the compiler's NVIDIA passes, without a GPU. It skips something in 25 kernels. For each of them, [our script](bridge/walk.py) checks that:
 - the kernel is the one without skipping, plus a test in front of every two steps, and nothing else
@@ -175,7 +177,7 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 |---|---|---|
 | Attention with up to 1,024 keys, 64 numbers each, inputs from -1 to 1 | 5.3% | 0.11% |
 | Softmax attention (turns scores into weights) with up to 128 keys, scores from -8 to 8, values from -1 to 1 | 1.9% | 0.11% |
-| The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.4% |
+| The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.5% |
 | The size of a row of 128 numbers, sqrt(mean(x²)), numbers from -1,000 to 1,000 | **Broken:** x² gets too large | infinitely far |
 | The same from -40,000 to 40,000, divided by the largest first | 0.26% | 0.11% |
 
@@ -213,10 +215,12 @@ The claim used to be written by hand. Now [a program](tools/translate.py) transl
 
 No agent writes the claim, because then it could make its own task easier without anyone noticing. But a program can be wrong too. So Lean runs the translated functions on random inputs, and the results have to match Python's.
 
-**An example:** [may attention leave out weights below 1/4096](tests/questions/tiny_weights.py), if the result may be off by 1%? The search found nothing in 1,762 inputs. The agent proved that it's broken: 63 weights of 1/5000 are each too small to count, but together they hold more than 1% of the result. In simulated 16-bit numbers, the example gives 1000 instead of 1012.5.
+**An example:** [may attention leave out weights below 1/4096](tests/questions/tiny_weights.py), if the result may be off by 1%? The search found nothing, in the version of that day and in today's. The agent proved that it's broken: 63 weights of 1/5000 are each too small to count, but together they hold more than 1% of the result. In simulated 16-bit numbers, the example gives 1000 instead of 1012.5.
+
+**Whole numbers** are used for places in a table, sizes and loop counters. Nothing is rounded there, so the claim is about the numbers that a chip has: results that get too large wrap around at every step. Some steps have no answer, such as `x // 0`. Whatever calculates or compares with that has no answer either. If the old version has no answer, the new one may give anything. If only the new one has none, the claim is false. A question can also say that getting too large has no answer. That's close to C's rule for numbers with a sign, and compilers count on it: then `x * 2 // 2` is `x`, and with wrapping around it isn't. [Examples](tests/whole)
 
 **What it leaves open:**
-- Rounding. A proved answer says that the idea is right, not that 16 bits are enough for it.
+- Rounding, for numbers with a fraction. A proved answer says that the idea is right, not that 16 bits are enough for it.
 - Small mistakes in the translation that no test input shows.
 - Some Python. Then `ask` says which part it doesn't know.
 
@@ -234,11 +238,13 @@ No agent writes the claim, because then it could make its own task easier withou
 | 32,770 and -32,768 | 64 | 64 | 62 | 62 |
 | The same, and only these two have a weight | 2 | 2 | 0 | 0 |
 
+The script with the simulation is here, but the one that measured the GPU isn't.
+
 **How much it matters:** little. agentic-attention worked out that in Qwen3.5-0.8B it changes a layer's answer by at most 0.004%. So it kept the pass and [lists the limit](https://github.com/WarpRomo/agentic-attention/blob/main/docs/PASSES.md#the-passes).
 
 ## What the agents' proofs assume
 
-The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Lean has checked that exact numbers follow them, but not yet that any rounded numbers do. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
+The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Exact numbers follow them, and so do [rounded 32-bit numbers](claims/rounded_numbers/Claim.lean), if `exp` gets a few special values right. That leaves out a multiply and add in one step, and chips that turn tiny numbers into 0. Both are proved. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
 
 For the largest score the order matters. Chips may write it as `(a < b) ? b : a`, and every comparison with NaN is false. With the largest score so far as `a`, a hidden key changes nothing. As `b`, a hidden key can wipe out a NaN that was there before.
 
@@ -262,7 +268,7 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 | **Works** | [Small programs that measure a chip's rules](chips). Done for two GPUs, a CPU and an NPU |
 | **Works** | [A proved limit on rounding errors](tools/rounding.py) for small kernels |
 | **Works** | The loop: a fresh agent gets a claim, Lean's errors go back to it, and it has 10 tries |
-| **Works** | Turning a question into a claim, if the translation knows the Python in it. Without rounding |
+| **Works** | Turning a question into a claim, if the translation knows the Python in it. Without rounding. For whole numbers of 8, 16 or 32 bits, wrapping around is part of the claim |
 | **Works** | The checker. It refuses proofs with gaps, extra assumptions or a changed claim |
 | **Done once** | An agent asks during its own work, and acts on the answer |
 | **Works** | [Checking what a real pass did](bridge/check.py) against proved rules, for three passes |

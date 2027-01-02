@@ -8,7 +8,7 @@ HERE = Path(__file__).parent
 LIMITS = [  # in percent: what it is, for which inputs, proved limit, worst error found. From tools/rounding.py on tests/rounding
     ("Attention", "1,024 keys", 5.3, 0.11),
     ("Softmax attention", "128 keys", 1.9, 0.11),
-    ("The same, if the chip", "turns tiny numbers into 0", 3.5, 1.4),
+    ("The same, if the chip", "turns tiny numbers into 0", 3.5, 1.5),
     ("Size of a row", "divided by its largest first", 0.26, 0.11),
 ]
 LEFT, ROW, TOP = 226, 62, 82

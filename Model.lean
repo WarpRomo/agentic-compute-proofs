@@ -16,3 +16,4 @@ import Model.SmallChanges
 import Model.Softmax
 import Model.Table
 import Model.Tools
+import Model.Whole

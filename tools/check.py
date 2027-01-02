@@ -15,8 +15,10 @@ mean that the claim is the right one, or that somebody's code is correct. A pers
 claim, and compare it with the code.
 
 This stops mistakes and shortcuts. It isn't a sandbox: a Lean file can run code while it is checked.
-Words that do that are refused anywhere in the file, also in comments and texts, so that nothing can hide there.
-Still, run agents' files where they can do no harm. Someone who can change this program can make it say anything.
+The words we know for that are refused anywhere in the file, also in comments and texts. That list can't be complete.
+If one gets through, the proof still has to hold in a clean folder, without any other file that it wrote.
+But code that runs can also change Lean or Mathlib on this computer, and we don't notice that.
+So run agents' files where they can do no harm. Someone who can change this program can make it say anything.
 """
 
 import argparse
@@ -55,10 +57,10 @@ local_settings()
 # Ways to run code, to add notation that hides something, or to skip Lean's own checking.
 # native_decide is one of them: it would add Lean's compiler to what has to be trusted.
 RUNS_CODE = r"""\b(run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|
-    notation|infix[lr]?|prefix|postfix|unsafe|extern|implemented_by|initialize|builtin_initialize|
+    notation\w*|infix[lr]?|prefix|postfix|unsafe|extern|implemented_by|initialize|builtin_initialize|
     csimp|native_decide|debug\.\w+|IO|d?simproc(_decl)?|meta|Meta|MetaM|CoreM|TacticM|include_str|dbg_trace|polyrith)\b|
-    \#eval\b|\+\s*native\b|\bLean\.\w+|\bopen\b[^\n]*\bLean\b|
-    @\[[^\]]*\b(\w*elab\w*|tactic|init|export|norm_num|positivity|delab\w*|aesop)\b"""
+    \#eval\b|\+\s*native\b|\bLean\b|\b\w*(Elab|Elaborator|Parser)\w*\b|
+    (@|\battribute\s*)\[[^\]]*\b(\w*elab\w*|tactic|init|export|norm_num|positivity|delab\w*|aesop)\b"""
 UNFINISHED = r"\b(axiom|sorry|admit)\b|\#\w+"
 SOLUTIONS = "ComputeProofs"  # finished proofs. Agents only get them when they are given on purpose
 
@@ -173,6 +175,8 @@ def inspect(module, *theorems, **env):
     env = {"LEAN_PATH": path} | env
     worked, said = run(str(lean / "lean"), "--run", str(HOME / "tools/Check.lean"), module, *theorems, **env)
     found = [json.loads(x) for x in said.splitlines() if x.startswith("{")]
+    if not worked and not found and module == "Proof" and "does not exist" in said:
+        return [{"imports": [], "problem": f"the finished proof needs a file that isn't there: {said.strip().splitlines()[-1]}", "axioms": [], "extra axioms": []}]
     if not worked or len(found) != len(theorems):
         raise SystemExit(said)
     return found
@@ -236,7 +240,7 @@ def refused(text, finished=True, library=False):
 def models(text, found=()):
     """The Model files a Lean file needs, and those they need, each after the ones it needs."""
     found = list(found)
-    for name in re.findall(r"^import (Model(?:\.\w+)?)\s*$", text, re.MULTILINE):
+    for name in re.findall(r"^import (Model(?:\.\w+)?)\b", text, re.MULTILINE):
         if name not in found:
             inside = (HOME / (name.replace(".", "/") + ".lean")).read_text(encoding="utf-8")
             found = [*models(inside, found), name]
@@ -296,16 +300,28 @@ def check_answer(claim, answer, seconds=300, library=False, fresh=False):
                 raise SystemExit(f"The claim itself is wrong, which isn't the answer's fault. {problem}")
             compiled = [folder / (name.replace(".", "/") + ".olean") for name in (*needed, "Claim")]
             before = fingerprint(*compiled)
+            files = {x for x in folder.rglob("*") if x.is_file()}
+            kept = {x.relative_to(folder): x.read_bytes() for x in compiled}
             problem, _ = compile_files(folder, ["Proof"], seconds, lean, path)
             if problem:
                 return no(problem)
             if fingerprint(*compiled) != before:
                 return no("the claim changed while the proof was checked")
-            env = {"LEAN_PATH": str(folder) + os.pathsep + path}
+            made = {x for x in folder.rglob("*") if x.is_file()} - files - {folder / "Proof.olean"}
+            if made:
+                return no(f"the proof wrote files of its own, such as {min(made).name}")
+            # From here on, in a folder with nothing but the claim, its definitions, and the finished proof
+            clean = folder / "clean"
+            for name, content in (kept | {Path("Proof.olean"): (folder / "Proof.olean").read_bytes()}).items():
+                (clean / name).parent.mkdir(parents=True, exist_ok=True)
+                (clean / name).write_bytes(content)
+            env = {"LEAN_PATH": str(clean) + os.pathsep + path}
             (found,) = inspect("Proof", theorem, **env)
+            if other := set(found["imports"]) - {"Init", *re.findall(r"^import (\S+)", text, re.MULTILINE)}:
+                return no(f"the finished proof imports {min(other)}, and its text doesn't say so")
             if problem := wrong(found):
                 return no(problem)
-            worked, said = run(str(lean / "leanchecker"), "Claim", "Proof", folder=folder, **env)
+            worked, said = run(str(lean / "leanchecker"), "Claim", "Proof", folder=clean, **env)
             if not worked:
                 return no(f"Lean's separate checker disagrees:\n{said.strip()}")
             if trusted_files() != trusted or fingerprint(*trusted) != as_it_was:

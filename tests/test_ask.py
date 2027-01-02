@@ -46,6 +46,14 @@ def test_ask():
         (own / "state.json").write_text('{"verdict": "proved", "tries": [], "closed": false}', encoding="utf-8")
         said = loop("answer", "same")
         assert "CAREFUL" in said and "NOT SETTLED" in said, said
+        # and after it was closed too, where the note about its last try still says "proved"
+        tried = '{"verdict": "%s", "tries": [{"verdict": "proved", "problem": null, "axioms": [], "after": 1}], "looks": 0, "began": 0, "closed": false}'
+        for noted in ("proved", "not settled"):
+            (own / "state.json").write_text(tried % noted, encoding="utf-8")
+            (folder / "same/kept/round1.json").write_text(tried % noted, encoding="utf-8")
+            assert "not settled" in loop("close", own)
+            for said in (loop("answer", "same"), loop("report", "same")):
+                assert "NOT SETTLED" in said and "PROVED" not in said, (noted, said)
         claim = folder / "same/claim/Claim.lean"
         claim.write_text("import Model.Asked\ndef Claim : Prop := True\n", encoding="utf-8")
         said = loop("answer", "same")
@@ -54,6 +62,15 @@ def test_ask():
         question.write_text(QUESTION.format("max(x) * 2 + a"), encoding="utf-8")
         said = loop("ask", question, "--name", "broken")
         assert "BROKEN" in said and not (folder / "broken").exists(), said
+        # whole numbers: Lean confirms the example by itself, here with tables, true or false, and a condition
+        question.write_text("""bits = 'int8'
+inputs = {'x': ('n',), 'h': ('n', bool), 'a': ()}
+def applies(x, h, a): return a > 0
+def before(x, h, a): return where(h, x // a, 0)
+def after(x, h, a): return where(h, divide_toward_0(x, a), 0)
+""", encoding="utf-8")
+        said = loop("ask", question, "--name", "broken")
+        assert "BROKEN" in said and "Lean calculated this example too, and agrees" in said, said
         question.write_text(QUESTION.format("max(x[argsort(x)]) + a"), encoding="utf-8")
         said = loop("ask", question, "--name", "unknown")
         assert "NOT SETTLED" in said and "argsort" in said, said

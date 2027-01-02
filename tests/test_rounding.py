@@ -59,6 +59,7 @@ def test_tiny_inputs_taken_as_0():
     text = "bits = 16\nchip = 'intel-npu'\nloops = {'n': 1}\ninputs = {'x': (0, 2**-14.5, 'n')}\ndef kernel(x): return x / 2**-10\n"
     found = ask(text.replace("2**-14.5", str(2**-15)))
     assert found["verdict"] == "proved" and found["limit"] >= 2**-15 / 2**-10, found
+    assert found["worst found"] >= 2**-15 / 2**-10, "the comparison can't see this kind of error"
     assert ask(text.replace("x / 2**-10", "row_size(x, 'n', 2**-8)"))["verdict"] == "error"
 
 
@@ -99,6 +100,14 @@ def test_refusals():
         assert ask(start + bad)["verdict"] == "error", bad
     odd = start.replace('"y"', '"y -/ x"') + "def kernel(**x): return x['x']\n"
     assert ask(odd)["verdict"] == "error"
+    for step in ("x * 2 if y else x", "y and x", "x or y", "x if x == 0 else y", "x if x < 1 else y", "x * (not y)"):
+        found = ask(start + f"def kernel(x, y): return {step}\n")  # Python would take one side, and the other would be lost
+        assert found["verdict"] == "error" and "can't decide" in found["why"], (step, found)
+    found = ask(start.replace("(0, 4", "(0, 1_000_000") + "def kernel(x, y): return y * 2**-10\n")
+    assert found["verdict"] == "error" and "can be larger than 65,504" in found["why"], found
+    long = 'bits = 16\nloops = {"n": 1000}\ninputs = {"x": (0, 1, "n")}\nadds = {"n": 1}\ndef kernel(x): return total(x, "n")\n'
+    found = ask(long)  # a false `adds`: the numbers go one after the other here
+    assert found["verdict"] == "not settled" and "don't trust" in found["why"] and "adds" in found["not covered"], found
     given = ask(start + "def kernel(x, y): return exp(known(x - 4, -8, 0))\n")
     assert given["verdict"] == "proved" and len(given["facts"]) == 1
 

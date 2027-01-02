@@ -3,24 +3,26 @@ any_reference,proved,1,0,2.9,54838,200004,2999,0
 average_facts,proved,1,5,4.4,43091,225369,18947,2
 divide_at_the_end,proved,1,3,3.3,29857,101061,12249,0
 loop_order,proved,1,1,3.1,25713,233253,2445,0
-masked_blocks,proved,1,2,2.2,31040,298359,7053,0
 masked_blocks,proved,1,2,2.2,30348,356803,6595,0
+masked_blocks,proved,1,2,2.2,31040,298359,7053,0
 ranges,proved,1,5,9.8,43900,379746,17514,4
+rounded_numbers,proved,1,2,27.4,52150,462618,22426,3
 rounding,proved,1,4,5.1,56283,275258,27014,0
 rounding,proved,1,4,5.1,62081,340859,30959,1
-row_size_facts,proved,1,1,1.4,20728,97937,4782,0
 row_size_facts (an earlier wording),broken,1,1,1.7,17539,79216,2427,0
 row_size_facts (an earlier wording),proved,1,3,2.5,22119,134408,5390,0
+row_size_facts,proved,1,1,1.4,20728,97937,4782,0
 running_skip,proved,1,0,4.7,35626,433285,6546,1
-shared_heads,proved,1,2,3.1,58988,314248,4868,0
+running_skip_signed,proved,1,0,64.2,20171,126139,7353,1
 shared_heads (an earlier wording),proved,1,0,1.8,25459,232022,3405,0
+shared_heads,proved,1,2,3.1,58988,314248,4868,0
 shared_heads_swap,proved,1,0,3.1,56952,255530,3353,0
-skip_blocks,proved,1,3,3.5,45917,533477,10502,0
 skip_blocks,proved,1,2,3.6,40051,321631,9359,1
 skip_blocks,proved,1,2,4.0,39965,447480,9439,0
+skip_blocks,proved,1,3,3.5,45917,533477,10502,0
+skip_blocks,proved,1,3,5.8,44634,531241,10290,1
 skip_blocks,proved,1,4,4.8,47731,542813,10267,0
 skip_blocks,proved,1,4,5.3,52226,563017,11608,1
-skip_blocks,proved,1,3,5.8,44634,531241,10290,1
 skip_masked,proved,1,0,1.2,56669,203781,2672,0
 skip_masked_asked,proved,1,3,3.8,19334,109109,4658,1
 skip_masked_max,proved,1,0,2.8,25776,233657,2274,0

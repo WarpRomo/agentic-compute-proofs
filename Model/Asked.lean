@@ -23,9 +23,17 @@ class Functions (K : Type) where
   log : K → K
   log2 : K → K
   sqrt : K → K
+  /-- `x ^ y` for `x` above 0 -/
+  pow : K → K → K
+  /-- Is it a whole number? -/
+  whole : K → Bool
+  /-- Is it an odd whole number? -/
+  odd : K → Bool
 
+open Classical in
 noncomputable instance : Functions ℝ :=
-  ⟨Real.exp, fun x => (2 : ℝ) ^ x, Real.log, Real.logb 2, Real.sqrt⟩
+  ⟨Real.exp, fun x => (2 : ℝ) ^ x, Real.log, Real.logb 2, Real.sqrt, fun x y => x ^ y,
+    fun x => decide (∃ n : ℤ, x = n), fun x => decide (∃ n : ℤ, x = 2 * n + 1)⟩
 
 /-- Exact numbers as IEEE 754 has them. `real 0` is +0. -/
 inductive Ieee (K : Type)
@@ -139,6 +147,25 @@ def sqrt : Ieee K → Ieee K
   | inf => inf
   | minusInf | nan => nan
 
+/-- `a ** b`, with the special cases of C's `pow`: `x ** 0` and `1 ** x` are 1, even for NaN. A number below 0 has only
+whole powers, and the odd ones keep its sign. -/
+def pow (a b : Ieee K) : Ieee K :=
+  if b.finite && decide (b.val = 0) || a.finite && decide (a.val = 1) then real 1
+  else
+    let odd := b.finite && Functions.odd b.val
+    let sign := a.minus && odd
+    match a, b with
+    | nan, _ | _, nan => nan
+    | inf, inf | minusInf, inf => inf
+    | inf, minusInf | minusInf, minusInf => real 0
+    | inf, _ | minusInf, _ => if b.minus then finiteWith sign 0 else infWith sign
+    | _, inf => if |a.val| = 1 then real 1 else if |a.val| < 1 then real 0 else inf
+    | _, minusInf => if |a.val| = 1 then real 1 else if |a.val| < 1 then inf else real 0
+    | _, _ =>
+      if a.val = 0 then (if b.minus then infWith sign else finiteWith sign 0)
+      else if a.val < 0 && !Functions.whole b.val then nan
+      else real (if sign then -Functions.pow |a.val| b.val else Functions.pow |a.val| b.val)
+
 end
 
 /-- The same number. 0 and -0 count as the same, and NaN is the same as NaN. -/
@@ -168,6 +195,7 @@ class Calc (F : Type) where
   log : F → F
   log2 : F → F
   sqrt : F → F
+  pow : F → F → F
   /-- `a < b` -/
   less : F → F → Bool
   /-- `a == b` -/
@@ -188,6 +216,7 @@ instance {K : Type} [Field K] [LinearOrder K] [Functions K] : Calc (Ieee K) wher
   log := .logarithm Functions.log
   log2 := .logarithm Functions.log2
   sqrt := .sqrt
+  pow := .pow
   less := Ieee.less
   equal := Ieee.equal
 
@@ -206,6 +235,7 @@ instance : Calc Float where
   log := Float.log
   log2 := Float.log2
   sqrt := Float.sqrt
+  pow := Float.pow
   less a b := decide (a < b)
   equal a b := a == b
 

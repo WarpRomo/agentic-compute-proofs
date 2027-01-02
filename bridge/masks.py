@@ -10,10 +10,13 @@ pass changes its loops, rebuild the change ourselves, and note the mask and the 
 import argparse
 import importlib
 import json
+import math
 import os
 import random
 import sys
 from pathlib import Path
+
+import numpy as np
 
 chip = os.environ.get("CHECK_ON", "NULL:OPENCL:cl_khr_fp16")
 os.environ.update(DEV=chip, SCACHE="0", CCACHE="0", PARALLEL="0")
@@ -165,7 +168,7 @@ def moved(before, after):
 
 def looked_at(u, exp=False, others=(), way=()):
     """Our own walk from the numbers that are added up down to the mask: what is a hidden key combined with,
-    and how are the numbers moved around on the way?"""
+    and how are the numbers moved around on the way? `others` also notes if something joins before the exp."""
     if u.op is Ops.WHERE and u.src[2].base.op is Ops.CONST and u.src[2].base.val == -float("inf"):
         return u, exp, others, way
     down, way = [], (*way, u)
@@ -174,7 +177,7 @@ def looked_at(u, exp=False, others=(), way=()):
     elif u.op is Ops.EXP2:
         down = [(u.src[0], True, others, way)]
     elif u.op in (Ops.ADD, Ops.MUL):
-        down = [(x, exp, (*others, (u.op, y)), way) for x, y in (u.src, u.src[::-1])]
+        down = [(x, exp, (*others, (u, y, exp)), way) for x, y in (u.src, u.src[::-1])]
     return next((x for d in down if (x := looked_at(*d))), None)
 
 
@@ -240,14 +243,20 @@ class Listen:
         starts = [u for u in needed.toposort() if u is mask or (u.op is Ops.OR and u.src[0] is mask)]
         need(any(self.along(way, u) is needed for u in starts), "a note with another mask than the scores have")
         tested = needed.backward_slice_with_self
-        for op, x in others[::-1]:
-            base = x
+        for step, x, score in others[::-1]:  # score: x joins before the exp. Otherwise it joins the weight, after it
+            op, weight, base, casts = step.op, exp and not score, x, [step.dtype]
+            need(op is Ops.MUL or not weight, "something added to a weight, so a 0 doesn't stay a 0")
             while base.op in GroupOp.Movement or base.op is Ops.CAST:
+                casts += [base.dtype] * (base.op is Ops.CAST)
                 base = base.src[0]
             if base.op is Ops.CONST:
-                need(op is Ops.ADD or base.val > 0, "a hidden score times something that isn't positive")
+                number = float(base.val)
+                for dtype in casts[::-1]:  # a small number can become 0 in 16 bits, and a large one infinite
+                    number = float(np.asarray(number).astype({dtypes.half: np.float16, dtypes.float: np.float32}.get(dtype, np.float64)))
+                need(math.isfinite(number), "a hidden key is combined with an infinite number or NaN")
+                need(op is Ops.ADD or weight or number > 0, "a hidden score times something that isn't positive")
                 continue
-            need(op is Ops.ADD or exp, "a hidden score times something unknown")
+            need(op is Ops.ADD or weight, "a hidden score times something unknown, which may be negative or 0")
             need(self.asked(x, tested), "something a hidden key is combined with is never tested for infinity and NaN")
             self.flags += 1
 

@@ -7,7 +7,7 @@ import Lean
 `THEOREM=not:CLAIM` checks that the theorem says the claim is false.
 
 For every theorem it prints which axioms it rests on besides Lean's usual three. With `=CLAIM` it also checks that the theorem
-states exactly that claim. Prints one line of JSON per theorem. -/
+states exactly that claim. Prints one line of JSON per theorem, with what the module itself imports. -/
 
 open Lean
 
@@ -47,6 +47,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let module :: words := args | throw <| IO.userError "give a module and theorems"
   initSearchPath (← findSysroot)
   let env ← importModules #[{ module := module.toName }] {} (loadExts := false)
+  let imports := ((env.getModuleIdx? module.toName).bind fun i => env.header.moduleData[i.toNat]?).elim #[] (·.imports.map (·.module.toString))
   let asked := words.map fun word => match word.splitOn "=" with
     | [a, b] => (a.toName, some (match b.splitOn "not:" with
       | [_, c] => (c.toName, false)
@@ -57,7 +58,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let fine := all.all usual.contains
   for (name, claim) in asked do
     let extra := if fine then #[] else (walk env #[name] {} #[]).filter (!usual.contains ·)
-    IO.println (Json.mkObj [("theorem", toJson name.toString),
+    IO.println (Json.mkObj [("imports", toJson imports), ("theorem", toJson name.toString),
       ("problem", toJson (problem env name claim)),
       ("axioms", toJson (all.map (·.toString))),
       ("extra axioms", toJson (extra.map (·.toString)))]).compress

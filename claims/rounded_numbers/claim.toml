@@ -1,0 +1,9 @@
+says = "Rounded 32-bit numbers as in IEEE 754 follow the rules that the proofs about skipping hidden keys ask for, and the rules for attention in one walk. So those proofs hold for numbers that round, and not only for exact ones."
+numbers = "32-bit numbers with rounding to the nearest, infinity, NaN, 0 and -0. Going to 16 bits is a rounding step"
+assumes = [
+    "exp may be any approximation that gives 0 at minus infinity, exactly 1 at 0 and -0, NaN at NaN, and never a minus sign.",
+    "Every step is rounded once. A multiply and add in one step isn't covered.",
+    "No number is turned into 0 because it's tiny.",
+]
+not_covered = "Whether a chip calculates like this. The definitions in Model/Single.lean are compared with NumPy on random numbers."
+from = "our own rules in Model/Masked.lean and Model/SignedKernel.lean"

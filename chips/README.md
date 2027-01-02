@@ -30,6 +30,11 @@ There are runners for OpenVINO, tinygrad, PyTorch and NumPy. The programs are pl
 - **The software counts too.** The same chip can follow other rules with another compiler, version or setting. So the file names them,
   and a file made through OpenVINO says nothing certain about the same chip with tinygrad.
 
+**Corrected on January 1, 2027:** until then, `tools/rounding.py` gave some limits for a measured `chip` that were too small, and called them
+proved. It didn't know that the NPU takes tiny inputs of `/` and `sqrt` as 0. And it counted on 24 digits in `total()` where we had only
+measured at least 15: on the NPU, and on three GPU settings. If you asked about one of these chips before, ask again. The limits in the
+README and in EXPLAINED are for chips described by hand, so they don't change.
+
 ## What we measured
 
 On one laptop, January 1, 2027. All for 16-bit numbers:

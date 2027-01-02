@@ -6,6 +6,9 @@ The claim is always the same sentence: for every input that `applies` allows, `a
 `before`, if nothing is rounded. With --within, they may differ by the question's `error`, compared with the largest answer.
 Infinity and NaN in the inputs are included. The words are in Model/Asked.lean.
 
+For whole numbers (bits = "int32" and so on, see tools/whole.py) it says: where `before` has an answer, `after` has the same. There nothing
+is left out, and Lean runs the claim's own definitions. The words are in Model/Whole.lean.
+
 Is the translation right? Lean runs it too, in 64-bit numbers, on random inputs with zeros, infinity and NaN. NumPy
 has to give the same on all of them, or there is no claim.
 
@@ -32,6 +35,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import search  # noqa: E402
+import whole  # noqa: E402
 
 TESTS = 120
 MOST = {16: "65504", 32: "(2 ^ 128 - 2 ^ 104)", 64: "(2 ^ 1024 - 2 ^ 971)"}
@@ -39,14 +43,25 @@ LEAN = """Type Prop Sort at axiom by calc class def deriving do else end example
     inductive instance let local macro match mutual namespace notation open opaque private protected return scoped section show
     structure suffices syntax termination_by then theorem universe using variable where with F Calc Ieee before after applies sum
     product largest smallest larger smaller every some atMost isNaN isInf isFinite rat inf nan add sub mul div neg abs exp exp2 log
-    log2 sqrt less equal max min Same Fits not and or xor true false Claim pi""".split()
+    log2 sqrt pow less equal WholeCalc Whole Kind divide rest left right both either oneOf flip of max min Same Agree Fits not and or xor true false Claim pi""".split()
 ONE = {"exp": "exp", "exp2": "exp2", "log": "log", "log2": "log2", "sqrt": "sqrt", "abs": "abs"}
 ASK = {"isnan": "isNaN", "isinf": "isInf", "isfinite": "isFinite"}
 TWO = {"maximum": "larger", "minimum": "smaller"}
 OVER = {"sum": ("sum", "number"), "prod": ("product", "number"), "max": ("largest", "number"), "min": ("smallest", "number"),
         "all": ("every", "bool"), "any": ("some", "bool")}  # fmt: skip
 PLAIN = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow,
-         ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod}  # fmt: skip
+         ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.LShift: operator.lshift, ast.RShift: operator.rshift,
+         ast.BitAnd: operator.and_, ast.BitOr: operator.or_, ast.BitXor: operator.xor}  # fmt: skip
+WHOLE = {ast.FloorDiv: "divide", ast.Mod: "rest", ast.LShift: "left", ast.RShift: "right", ast.BitAnd: "both", ast.BitOr: "either",
+         ast.BitXor: "oneOf"}  # fmt: skip
+# true and false in questions about whole numbers, where a comparison may have no answer
+TESTS_OF_WHOLE = {"Calc.less (F := F) {0} {1}": "WholeCalc.below {0} {1}", "Calc.less (F := F) {1} {0}": "WholeCalc.below {1} {0}",
+                  "atMost (F := F) {0} {1}": "WholeCalc.atMost {0} {1}", "atMost (F := F) {1} {0}": "WholeCalc.atMost {1} {0}",
+                  "Calc.equal (F := F) {0} {1}": "WholeCalc.same {0} {1}", "!Calc.equal (F := F) {0} {1}": "WholeCalc.differ {0} {1}",
+                  "{} && {}": "WholeCalc.also {} {}", "{} || {}": "WholeCalc.orElse {} {}", "xor {} {}": "WholeCalc.differ {} {}",
+                  "!{}": "WholeCalc.opposite {}", "if {} then {} else {}": "WholeCalc.choose {} {} {}", "larger {} {}": "WholeCalc.larger {} {}",
+                  "smaller {} {}": "WholeCalc.smaller {} {}", "smaller (larger {} {}) {}": "WholeCalc.smaller (WholeCalc.larger {} {}) {}"}  # fmt: skip
+NOT_WHOLE = r" / |(?<!Whole)Calc\.(inf|nan|exp2?|log2?|sqrt|pow|less|equal)\b|isNaN|isInf|isFinite|(?<![.\w])atMost|&&|\|\||\bthen Calc"
 
 
 class CantTranslate(ValueError):
@@ -66,28 +81,34 @@ def rational(x):
 class Table:
     """A number or a table. `at` gives the Lean text for one place. Sizes are names, or numbers that are known."""
 
-    def __init__(self, shape, kind, at, known=None):
+    whole = False  # is this a question about whole numbers?
+
+    def __init__(self, shape, kind, at, known=None, sure=False):
         self.shape, self.kind, self.at, self.known = tuple(shape), kind, at, known
+        self.sure = sure or known is not None or kind == "size"  # does it have an answer for every input? Only matters for whole numbers
 
     def number(self):
         """As numbers. True is 1."""
-        if self.kind == "number":
-            return self
+        if self.kind == "number" or self.kind == "bool" and Table.whole:
+            return Table(self.shape, "number", self.at, None if self.kind == "bool" else self.known, self.sure)
         if self.kind == "size":
-            return Table(self.shape, "number", lambda *i: f"(Calc.rat ({self.at(*i)} : ℚ))")
+            return Table(self.shape, "number", lambda *i: f"(Calc.rat ({self.at(*i)} : ℚ))", sure=True)
         return Table(self.shape, "number", lambda *i: f"(if {self.at(*i)} then Calc.rat 1 else Calc.rat 0)")
 
     def bool(self):
         if self.kind == "bool":
             return self
         x = self.number()
-        return Table(x.shape, "bool", lambda *i: f"(!Calc.equal {x.at(*i)} (Calc.rat 0))")
+        if Table.whole:
+            return Table(x.shape, "bool", lambda *i: f"(WholeCalc.differ {x.at(*i)} (Calc.rat 0))", sure=x.sure)
+        return Table(x.shape, "bool", lambda *i: f"(!Calc.equal (F := F) {x.at(*i)} (Calc.rat 0))")
 
 
 def constant(x):
     """A number that is written in the question. It means what Python makes of it, in 64 bits."""
     if isinstance(x, bool):
-        return Table((), "bool", lambda: "true" if x else "false", x)
+        word = "true" if x else "false"
+        return Table((), "bool", lambda: f"(WholeCalc.truth {word})" if Table.whole else word, x)
     if math.isnan(x):
         return Table((), "number", lambda: "Calc.nan", x)
     if math.isinf(x):
@@ -117,10 +138,11 @@ def together(node, *tables):
     return shape, [part(t) for t in tables]
 
 
-def each(node, kind, text, *tables):
-    """One step for every place. `text` has a {} for each table."""
+def each(node, kind, text, *tables, sure=True):
+    """One step for every place. `text` has a {} for each table. `sure`: does it always have an answer if its inputs have one?"""
     shape, parts = together(node, *tables)
-    return Table(shape, kind, lambda *i: "(" + text.format(*(p(*i) for p in parts)) + ")")
+    text = TESTS_OF_WHOLE.get(text, text) if Table.whole else text
+    return Table(shape, kind, lambda *i: "(" + text.format(*(p(*i) for p in parts)) + ")", sure=sure and all(t.sure for t in tables))
 
 
 class Function:
@@ -144,10 +166,25 @@ class Function:
         if x.known is not None or x.kind == "size":
             return x
         name, places = self.fresh(name), [self.fresh() for _ in x.shape]
-        kind = " → ".join(["ℕ"] * len(places) + ["F" if x.kind == "number" else "Bool"])
+        kind = " → ".join(["ℕ"] * len(places) + [self.type(x.kind)])
         start = f"fun {' '.join(places)} => " if places else ""
         self.lines.append(f"let {name} : {kind} := {start}{x.at(*places)}")
-        return Table(x.shape, x.kind, lambda *i: f"({' '.join([name, *i])})" if i else name)
+        return Table(x.shape, x.kind, lambda *i: f"({' '.join([name, *i])})" if i else name, sure=x.sure)
+
+    def type(self, kind):
+        return "Bool" if kind == "bool" and not self.question.whole else "F"
+
+    def first(self, x, both, a, b):
+        """Python's `and` and `or` don't look at b if a already settles it. So b may have no answer then."""
+        self.decided(a, x, "and/or")
+        other = constant(not both)
+        return each(x, "bool", "if {} then {} else {}", a, *((b, other) if both else (other, b)))
+
+    def decided(self, test, x, what="an if"):
+        """Python has to know which way to go. So the test needs an answer, whatever the input is. In `applies`, the input just doesn't count."""
+        if self.question.whole and not test.sure and self.question.may_miss and not self.question.rule:
+            no(f"{what} that may have no answer. Use where(), & or |, which can", x)
+        return test
 
     # ---- statements
 
@@ -210,7 +247,7 @@ class Function:
         if test.known is not None:
             self.run(x.body if test.known else x.orelse, names)
             return
-        test, sides = self.keep("test", test.bool()), []
+        test, sides = self.keep("test", self.decided(test.bool(), x)), []
         for part in (x.body, x.orelse):
             side = dict(names)
             self.run(part, side)
@@ -252,7 +289,7 @@ class Function:
                 no(f"a loop in which `{name}` turns into something else", x)
         tuple_ = lambda xs: ", ".join((t if k == "bool" else t.number()).at() for t, k in zip(xs, kinds))  # noqa: E731
         body, self.lines = "; ".join([*self.lines, f"({tuple_(last)})"]), outside
-        kind = " × ".join("Bool" if k == "bool" else "F" for k in kinds)
+        kind = " × ".join(map(self.type, kinds))
         found = self.fresh("loop")
         start = f"({tuple_([names[n] for n in state])})"
         self.lines.append(f"let {found} : {kind} := (List.range {size}).foldl (fun ({held} : {kind}) {step} => {body}) {start}")
@@ -290,7 +327,7 @@ class Function:
         found = self.value(x, names)
         if not isinstance(found, Table) or not found.shape:
             no("this loop", x)
-        return found.shape[0], lambda i: Table(found.shape[1:], found.kind, lambda *more: found.at(i, *more))
+        return found.shape[0], lambda i: Table(found.shape[1:], found.kind, lambda *more: found.at(i, *more), sure=found.sure)
 
     def size(self, x, names):
         found = self.value(x, names)
@@ -320,9 +357,11 @@ class Function:
         if isinstance(x, ast.UnaryOp):
             a = self.one(x.operand, names)
             if isinstance(x.op, ast.USub):
-                return constant(-a.known) if a.known is not None else each(x, "number", "-{}", a.number())
+                return constant(-a.known) if a.known is not None else each(x, "number", "-{}", a.number(), sure=self.question.fits)
             if isinstance(x.op, ast.UAdd):
                 return a
+            if isinstance(x.op, ast.Invert) and a.kind != "bool" and self.question.whole:
+                return each(x, "number", "WholeCalc.flip {}", a.number())
             if a.shape and isinstance(x.op, ast.Not) or isinstance(x.op, ast.Invert) and a.kind != "bool":
                 no("this `not`", x)
             return each(x, "bool", "!{}", a.bool())
@@ -332,26 +371,28 @@ class Function:
             found, left = None, self.one(x.left, names)
             for op, right in zip(x.ops, x.comparators):
                 right = self.one(right, names)
-                text = {ast.Lt: "Calc.less {0} {1}", ast.Gt: "Calc.less {1} {0}", ast.LtE: "atMost {0} {1}", ast.GtE: "atMost {1} {0}",
-                        ast.Eq: "Calc.equal {0} {1}", ast.NotEq: "!Calc.equal {0} {1}"}.get(type(op))  # fmt: skip
+                text = {ast.Lt: "Calc.less (F := F) {0} {1}", ast.Gt: "Calc.less (F := F) {1} {0}", ast.LtE: "atMost (F := F) {0} {1}",
+                        ast.GtE: "atMost (F := F) {1} {0}", ast.Eq: "Calc.equal (F := F) {0} {1}", ast.NotEq: "!Calc.equal (F := F) {0} {1}"}.get(type(op))  # fmt: skip
                 if text is None:
                     no("this comparison", x)
                 new = each(x, "bool", text, left.number(), right.number())
                 if found and (found.shape or new.shape):
                     no("a < b < c with tables", x)
-                found, left = new if found is None else each(x, "bool", "{} && {}", found, new), right
+                found, left = new if found is None else each(x, "bool", "{} && {}", found, new) if not self.question.whole else self.first(x, True, found, new), right
             return found
         if isinstance(x, ast.BoolOp):
             parts = [self.one(y, names) for y in x.values]
             if any(p.shape or p.kind != "bool" for p in parts):
                 no("and/or with something else than true or false", x)
+            if self.question.whole:
+                return functools.reduce(lambda a, b: self.first(x, isinstance(x.op, ast.And), a, b), parts)
             sign = "&&" if isinstance(x.op, ast.And) else "||"
             return functools.reduce(lambda a, b: each(x, "bool", f"{{}} {sign} {{}}", a, b), parts)
         if isinstance(x, ast.IfExp):
             test = self.one(x.test, names)
             if test.shape:
                 no("an if about a whole table", x)
-            return self.where(x, test.bool(), self.one(x.body, names), self.one(x.orelse, names))
+            return self.where(x, self.decided(test.bool(), x), self.one(x.body, names), self.one(x.orelse, names))
         if isinstance(x, ast.Subscript):
             return self.part(x, names)
         if isinstance(x, ast.Attribute):
@@ -359,7 +400,7 @@ class Function:
                 return constant(float(x.attr))
             a = self.one(x.value, names)
             if x.attr == "T":
-                return Table(a.shape[::-1], a.kind, lambda *i: a.at(*i[::-1]))
+                return Table(a.shape[::-1], a.kind, lambda *i: a.at(*i[::-1]), sure=a.sure)
             if x.attr == "shape":
                 return tuple(self.length(s) for s in a.shape)
             no(f".{x.attr}", x)
@@ -387,16 +428,25 @@ class Function:
                 no("this constant", x)
         if op in (ast.BitAnd, ast.BitOr, ast.BitXor) and a.kind == b.kind == "bool":
             return each(x, "bool", {ast.BitAnd: "{} && {}", ast.BitOr: "{} || {}", ast.BitXor: "xor {} {}"}[op], a, b)
+        if a.kind == b.kind == "bool" and self.question.whole and op in (ast.Add, ast.Mult):  # as in NumPy
+            return each(x, "bool", "{} || {}" if op is ast.Add else "{} && {}", a, b)
         if a.kind == b.kind == "bool":
             no("calculating with true and false. Multiply by 1 first", x)
         a, b = a.number(), b.number()
+        if op in WHOLE and self.question.whole:
+            safe = op in (ast.BitAnd, ast.BitOr, ast.BitXor) or op in (ast.FloorDiv, ast.Mod) and b.known is not None and b.known > 0
+            return each(x, "number", f"WholeCalc.{WHOLE[op]} {{}} {{}}", a, b, sure=safe)
         if op in (ast.Add, ast.Sub, ast.Mult, ast.Div):
-            return each(x, "number", {ast.Add: "{} + {}", ast.Sub: "{} - {}", ast.Mult: "{} * {}", ast.Div: "{} / {}"}[op], a, b)
+            return each(x, "number", {ast.Add: "{} + {}", ast.Sub: "{} - {}", ast.Mult: "{} * {}", ast.Div: "{} / {}"}[op], a, b, sure=self.question.fits)
         if op is ast.Pow and a.known == 2:
             return each(x, "number", "Calc.exp2 {}", b)
         if op is ast.Pow and b.known in (1, 2, 3, 4):
             a = self.keep("base", a)
-            return functools.reduce(lambda p, q: each(x, "number", "{} * {}", p, q), [a] * int(b.known))
+            return functools.reduce(lambda p, q: each(x, "number", "{} * {}", p, q, sure=self.question.fits), [a] * int(b.known))
+        if op is ast.Pow and b.known in (0.5, -1):
+            no(f"`{ast.unparse(x)}`. NumPy and chips do this in different ways, so write {'sqrt(x)' if b.known == 0.5 else '1 / x'}", x)
+        if op is ast.Pow:
+            return each(x, "number", "Calc.pow {} {}", a, b)
         no(f"`{ast.unparse(x)}`", x)
 
     def where(self, x, test, a, b):
@@ -471,7 +521,7 @@ class Function:
                     old.append(g)
             return a.at(*old, *i)
 
-        return Table(shape, a.kind, at)
+        return Table(shape, a.kind, at, sure=a.sure)
 
     def inside(self, place, size, names):
         """Only a loop's own counter is allowed, and only if the loop runs over this size."""
@@ -516,12 +566,17 @@ class Function:
         if name == "full_like" and len(parts) == 2 and not parts[1].shape:
             return Table(parts[0].shape, "number", lambda *i: parts[1].number().at())
         if name in ONE and len(parts) == 1:
-            return each(x, "number", f"Calc.{ONE[name]} {{}}", parts[0].number())
+            return each(x, "number", f"Calc.{ONE[name]} {{}}", parts[0].number(), sure=self.question.fits)
+        if name in ASK and self.question.whole:
+            no(f"{name} of a whole number", x)
         if name in ASK and len(parts) == 1:
-            return each(x, "bool", f"{ASK[name]} {{}}", parts[0].number())
+            return each(x, "bool", f"{ASK[name]} (F := F) {{}}", parts[0].number())
         if name == "square" and len(parts) == 1:
             a = self.keep("base", parts[0].number())
             return each(x, "number", "{} * {}", a, a)
+        if name in ("divide_toward_0", "rest_toward_0") and len(parts) == 2 and self.question.whole:
+            word = "divideToward0" if name[0] == "d" else "restToward0"
+            return each(x, "number", f"WholeCalc.{word} {{}} {{}}", *(p.number() for p in parts), sure=parts[1].known is not None and parts[1].known > 0)
         if name in TWO and len(parts) == 2:
             return each(x, "number", f"{TWO[name]} {{}} {{}}", *(p.number() for p in parts))
         if name == "clip" and len(parts) == 3:
@@ -536,6 +591,8 @@ class Function:
         if name in ("dot", "matmul") and len(parts) == 2:
             return self.multiply(x, *parts)
         if name in ("float", "array", "copy") and len(parts) == 1 and (name != "float" or not parts[0].shape):
+            if name == "float" and self.question.whole:
+                no("float() of a whole number", x)
             return parts[0].number() if name == "float" else parts[0]
         if name == "outer" and len(parts) == 2 and all(len(p.shape) == 1 for p in parts):
             a, b = (p.number() for p in parts)
@@ -575,6 +632,7 @@ class Function:
         else:
             axes = set(range(len(a.shape)))
         word, kind = OVER["sum" if name == "mean" else name]
+        word = f"WholeCalc.{word}" if self.question.whole and name in ("max", "min", "all", "any") else word
         a = a.bool() if kind == "bool" else a.number()
         rest = [s for i, s in enumerate(a.shape) if i not in axes]
 
@@ -594,7 +652,7 @@ class Function:
                 text = f"({word} {s} fun {k} => {text})"
             return text
 
-        found = Table([1 if i in axes else s for i, s in enumerate(a.shape)] if keep else rest, kind, at)
+        found = Table([1 if i in axes else s for i, s in enumerate(a.shape)] if keep else rest, kind, at, sure=a.sure and (self.question.fits or name in ("max", "min", "all", "any")))
         if name != "mean":
             return found
         sizes = [a.shape[i] for i in sorted(axes)] or [1]
@@ -623,7 +681,10 @@ class Question:
     def __init__(self, text):
         self.text, self.loaded = text, search.load(text)
         self.sizes_most, self.bits = self.loaded.sizes, self.loaded.bits
-        self.error = self.loaded.error
+        self.error, self.whole = self.loaded.error, getattr(self.loaded, "whole", None)
+        Table.whole = bool(self.whole)
+        self.may_miss = self.whole and (not self.loaded.chip.wraps or bool(re.search(r"//|%|<<|>>|toward_0", ast.unparse(search.read(text)))))
+        self.kind = self.whole and (f".{self.whole}" if self.loaded.chip.wraps else f"(.strict .{self.whole})")
         if any(type(most) is not int or most < 1 for most in self.sizes_most.values()):
             no("sizes that aren't whole numbers from 1 on")  # a limit of 0 would make every claim true
         if not 0 < self.error < 1:
@@ -639,7 +700,7 @@ class Question:
                 name = x.targets[0].id
                 if name in ("before", "after", "applies") and isinstance(x.value, ast.Name):
                     aliases[name] = x.value.id
-                elif name not in ("bits", "inputs", "sizes", "error", "chip", "zero_below", "stops_at_largest"):
+                elif name not in ("bits", "inputs", "sizes", "error", "chip", "zero_below", "stops_at_largest", "overflow"):
                     self.constants[name] = None  # filled in below
             elif not (isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant)):
                 no("this line outside a function", x)
@@ -677,11 +738,22 @@ class Question:
     def table(self, name):
         shape, kind = self.inputs[name]
         lean = self.names[name]
-        return Table(shape, kind, lambda *i: f"({' '.join([lean, *i])})" if i else lean)
+        plain = lambda *i: f"({' '.join([lean, *i])})" if i else lean  # noqa: E731
+        return Table(shape, kind, (lambda *i: f"(WholeCalc.truth {plain(*i)})") if kind == "bool" and self.whole else plain, sure=True)
+
+    def as_whole(self, name):
+        """The input's whole numbers, as numbers of this kind."""
+        (shape, kind), lean = self.inputs[name], self.names[name]
+        if kind == "bool":
+            return lean
+        places = " ".join(f"i{d}" for d in range(len(shape)))
+        return f"(fun {places} => .of ({lean} {places}))" if shape else f"(.of {lean})"
 
     def function(self, name):
         """(shape and kind of the result, Lean's definition)"""
         code, follow = self.functions.get(name), Function(self)
+        self.rule = name == "applies"
+        self.fits = self.rule or not self.whole or self.loaded.chip.wraps or not self.loaded.chip.bits  # does every sum have an answer?
         if code is None:
             no(f"`{name}`, which isn't a plain function")
         if [a.arg for a in code.args.args] != list(self.inputs) or code.args.defaults or code.args.vararg or code.args.kwarg or code.args.kwonlyargs:
@@ -693,10 +765,29 @@ class Question:
         if name == "applies" and found.shape:
             no("`applies`, which doesn't give one true or false")
         places = [follow.fresh() for _ in found.shape]
-        kind = "Bool" if name == "applies" else " → ".join(["ℕ"] * len(places) + ["F"])
+        kind = follow.type("bool") if name == "applies" else " → ".join(["ℕ"] * len(places) + ["F"])
         last = (f"fun {' '.join(places)} => " if places else "") + found.at(*places)
         body = "\n  ".join([*follow.lines, last])
-        return found, f"def {name} {{F : Type}} [Calc F] {self.given('F')} : {kind} :=\n  {body}"
+        if self.whole:
+            self.only_whole(name, body)
+        return found, f"def {name} {{F : Type}} [{'WholeCalc' if self.whole else 'Calc'} F] {self.given('F')} : {kind} :=\n  {body}"
+
+    def about(self):
+        if not self.whole:
+            return "exact ones, with infinity, NaN and -0, by the rules of IEEE 754. Nothing is rounded"
+        if not self.loaded.chip.bits:
+            return "whole numbers that never get too large"
+        wraps = "wrap around" if self.loaded.chip.wraps else "have no answer"
+        return f"{self.whole}. Results that don't fit {wraps}, and dividing by 0 has no answer"
+
+    def only_whole(self, name, body):
+        found = re.search(NOT_WHOLE, body)
+        if found:
+            no(f"`{found.group().strip()}` in `{name}`, which whole numbers don't have")
+        low, high = self.loaded.chip.range()
+        for x in map(int, re.findall(r"Calc\.rat \((-?\d+)\)", body)):
+            if name != "applies" and self.loaded.chip.bits and not low <= x <= high:
+                no(f"{x} in `{name}`, which is no {self.whole} number")
 
     def given(self, number):
         sizes = [f"({' '.join(self.sizes)} : ℕ)"] if self.sizes else []
@@ -717,16 +808,29 @@ def translate(text, within=False):
     for size, most in q.sizes.items():
         rules.append(f"1 ≤ {size}" + (f" → {size} ≤ {most}" if most else ""))
     for x, (sizes, kind) in q.inputs.items():
-        if kind == "number":
+        if kind == "number" and q.whole:
+            if q.loaded.chip.bits:
+                places, (low, high) = [f"i{d}" for d in range(len(sizes))], q.loaded.chip.range()
+                every, at = "".join(f"∀ {p} < {s}, " for p, s in zip(places, sizes)), " ".join([q.names[x], *places])
+                rules.append(f"({every}{low} ≤ {at} ∧ {at} ≤ {high})")
+        elif kind == "number":
             places = [f"i{d}" for d in range(len(sizes))]
             every = "".join(f"∀ {p} < {s}, " for p, s in zip(places, sizes))
             rules.append(f"({every}({' '.join([q.names[x], *places])}).Fits {MOST[q.bits]})")
+    if q.whole:
+        given = " ".join([*q.sizes, *(q.as_whole(x) for x in q.inputs)])
     if "applies" in names:
-        rules.append(f"applies {given} = true")
+        rules.append(f"(applies (F := Whole .whole) {given}).value = .some 1" if q.whole else f"applies {given} = true")
     places = [f"i{d}" for d in range(len(shape))]
     every = "".join(f"∀ {p} < {s}, " for p, s in zip(places, shape))
     sides = [f"({' '.join([side, given, *places])})" for side in ("before", "after")]
-    if within:
+    if q.whole:
+        if within:
+            no("--within for whole numbers. They are either equal or not")
+        sides = [side.replace(f"({name} ", f"({name} (F := Whole {q.kind}) ") for name, side in zip(("before", "after"), sides)]
+        end = f"{every}Whole.Agree\n      {sides[0]}\n      {sides[1]}"
+        says = "Where the old version has an answer, the new one has the same"
+    elif within:
         other = [f"j{d}" for d in range(len(shape))]
         largest = "".join(f"∃ {p} < {s}, " for p, s in zip(other, shape))
         end = (f"{every}Ieee.Same {' '.join(sides)} ∨\n      {sides[0]}.finite = true ∧ {sides[1]}.finite = true ∧ "
@@ -736,9 +840,9 @@ def translate(text, within=False):
     else:
         end = f"{every}Ieee.Same {' '.join(sides)}"
         says = "Without rounding, the new version gives the same numbers as the old one"
-    says += ", for every input that the question allows, also with infinity and NaN."
-    bound = q.given("Ieee ℝ")
-    lines = ["import Model.Asked", "", "open ComputeProofs Asked", "", "/-- The old version. -/", found["before"][1], "",
+    says += ", for every input that the question allows" + ("." if q.whole else ", also with infinity and NaN.")
+    bound = q.given("ℤ" if q.whole else "Ieee ℝ")
+    lines = [f"import Model.{'Whole' if q.whole else 'Asked'}", "", "open ComputeProofs Asked", "", "/-- The old version. -/", found["before"][1], "",
              "/-- The new version. -/", found["after"][1], ""]  # fmt: skip
     if "applies" in names:
         lines += ["/-- What has to be true before the new version is used. -/", found["applies"][1], ""]
@@ -750,20 +854,22 @@ def translate(text, within=False):
 
 
 def literal(x):
-    if x.dtype.kind == "b":
+    if isinstance(x, (bool, np.bool_)) or getattr(x, "dtype", None) == bool:
         return "true" if x else "false"
+    if isinstance(x, (int, np.integer)):
+        return f"(.of ({x}))"
     return f"(Float.ofBits {struct.unpack('<Q', struct.pack('<d', float(x)))[0]})"
 
 
 def as_function(x):
     """A table in Lean, as a function of its places."""
     if not x.ndim:
-        return literal(x)
+        return literal(x[()])
     places = [f"i{d}" for d in range(x.ndim)]
     at, sizes = places[0], x.shape
     for p, s in zip(places[1:], sizes[1:]):
         at = f"({at} * {s} + {p})"
-    nothing = "false" if x.dtype.kind == "b" else "(0 : Float)"
+    nothing = "false" if x.dtype.kind == "b" else "(.of 0)" if x.dtype.kind in "iO" else "(0 : Float)"
     return f"(fun {' '.join(places)} => (#[{', '.join(literal(y) for y in x.ravel())}] : Array _).getD {at} {nothing})"
 
 
@@ -792,13 +898,17 @@ class Watched(ast.NodeTransformer):
         """(the notes, the question's functions with this change)"""
         self = cls(swap)
         tree = ast.fix_missing_locations(self.visit(search.read(q.text)))
-        return self, search.on(q.loaded.exact_chip, compile(tree, "question", "exec"))
+        return self, (whole if q.whole else search).on(q.loaded.exact_chip, search.compiled(tree))
+
+
+def same(a, b):
+    return np.shape(a) == np.shape(b) and all(x == y or x != x and y != y for x, y in zip(np.ravel(a), np.ravel(b)))
 
 
 def inputs(q, count=TESTS, tries=4000, seconds=10):
     """Small random inputs, some with infinity and NaN, until every comparison was once true and once false, and the result
     depended on whether it says < or <=. Gives them, and the comparisons for which that never happened."""
-    random, found, seen, now, most = np.random.default_rng(0), [], set(), set(), {16: 65504, 32: 1e6, 64: 1e6}[q.bits]
+    random, found, seen, now, most = np.random.default_rng(0), [], set(), set(), {16: 65504}.get(q.bits, 1e6)
     until, (watched, names) = time.time() + seconds, Watched.version(q)
     signs = {(i, sign): Watched.version(q, (i, sign))[1] for i, (*_, signs) in enumerate(watched.lines) for sign in signs}
     wanted = {(i, str(way)) for i in range(len(watched.lines)) for way in (True, False)} | set(signs)
@@ -806,10 +916,12 @@ def inputs(q, count=TESTS, tries=4000, seconds=10):
     own = [sign * x for x in own if 0 < abs(x) <= most for sign in (1, -1)] or [1.0]  # the question's own numbers
 
     def watch(number, x):
-        now.update((number, str(bool(y))) for y in np.ravel(np.asarray(x)))
+        now.update((number, str(bool(y))) for y in np.ravel(np.asarray(x)) if y == y)
         return x
 
     names["watch"] = watch
+    if q.whole:
+        names[whole.FREE]["watch"] = watch
     for at in range(tries):
         if len(found) >= count and (seen >= wanted or time.time() > until):
             break
@@ -827,13 +939,19 @@ def inputs(q, count=TESTS, tries=4000, seconds=10):
             if special and random.random() < 0.7:
                 x = np.where(random.random(dims) < random.choice([0.3, 0.9]), random.choice(special, dims), x)
             given[name] = np.asarray(np.clip(x, -most, most) if np.isfinite(x).all() else x, np.float64)
+        if q.whole:
+            given = q.loaded.draw(random)
+            sizes = {s: n for x, shape in q.loaded.inputs.items() for s, n in zip(shape, given[x].shape) if isinstance(s, str)}
         now.clear()
-        for name in ("applies", "before", "after"):
-            if name in names and len(watched.lines):
-                right = q.loaded.calculate(names, name, given)
-                for i, other in signs.items():
-                    if i not in seen and not np.array_equal(right, q.loaded.calculate(other, name, given), equal_nan=True):
-                        now.add(i)
+        try:
+            for name in ("applies", "before", "after"):
+                if name in names and len(watched.lines):
+                    right = q.loaded.calculate(names, name, given)
+                    for i, other in signs.items():
+                        if i not in seen and not same(right, q.loaded.calculate(other, name, given)):
+                            now.add(i)
+        except whole.TooLarge:
+            continue
         if len(found) < count or now - seen:
             found.append((sizes, given))
         seen |= now
@@ -852,16 +970,18 @@ def differ(a, b, scale):
 
 def test(claim, q, results, count=TESTS):
     """Run the Lean text in 64-bit numbers, and the Python too. Gives (a complaint or None, how many inputs, what they missed)."""
-    (cases, missing), lines = inputs(q, count), [claim, "def bits (x : Float) : String := toString x.toBits",
+    how = '{k : Kind} (x : Whole k) : String := (x.value.map toString).getD "none"' if q.whole else "(x : Float) : String := toString x.toBits"
+    (cases, missing), lines = inputs(q, count), [claim, f"def bits {how}",
                                       'def yes (x : Bool) : String := if x then "1" else "0"']  # fmt: skip
     for sizes, given in cases:
         named = {lean: sizes[s] for s, lean in zip(dict.fromkeys(s for shape in q.loaded.inputs.values() for s in shape if isinstance(s, str)), q.sizes)}
         words = " ".join([*(str(named[s]) for s in q.sizes), *(as_function(given[x]) for x in q.inputs)])
         for name, result in results.items():
             dims = [named.get(s, s) for s in result.shape]
-            show = "yes" if name == "applies" else "bits"
+            show = "yes" if name == "applies" and not q.whole else "bits"
             places = [f"i{d}" for d in range(len(dims))]
-            text = f"[{show} ({name} {words} {' '.join(places)})]"
+            kind = f" (F := Whole {'.whole' if name == 'applies' else q.kind})" if q.whole else ""
+            text = f"[{show} ({name}{kind} {words} {' '.join(places)})]"
             for p, s in reversed(list(zip(places, dims))):
                 text = f"((List.range {s}).flatMap fun {p} => {text})"
             lines.append(f'#eval IO.println ("RESULT " ++ " ".intercalate {text})')
@@ -876,6 +996,12 @@ def test(claim, q, results, count=TESTS):
     for _, given in cases:
         for name in results:
             python = np.asarray(q.loaded.calculate(q.loaded.exact, name, given))
+            if q.whole:
+                python, lean = [str(int(x)) if x == x else "none" for x in python.ravel()], next(found)
+                if python != lean:
+                    return f"the translation of `{name}` isn't right. For { {k: v.tolist() for k, v in given.items()} } Python gives {python} and Lean {lean}", 0, []
+                allowed += name == "applies" and python[0] == "1"
+                continue
             lean = [float(x) if name == "applies" else struct.unpack("<d", struct.pack("<Q", int(x)))[0] for x in next(found)]
             python = [float(x) for x in np.ravel(python)]
             scale = max([abs(float(x)) for v in given.values() for x in np.ravel(v) if np.isfinite(x)] or [1]) ** 2
@@ -888,6 +1014,28 @@ def test(claim, q, results, count=TESTS):
     return None, len(cases), missing
 
 
+def refuted(q, results, example):
+    """The Lean proof that a claim about whole numbers is wrong, from an input that the search found. Lean only has to calculate."""
+    given = {k: np.asarray(v, bool if q.inputs[k][1] == "bool" else object) for k, v in example["inputs"].items()}
+    sizes = {s: n for x, shape in q.loaded.inputs.items() for s, n in zip(shape, given[x].shape) if isinstance(s, str)}
+    named = dict(zip(q.sizes, (sizes[s] for s in dict.fromkeys(s for shape in q.loaded.inputs.values() for s in shape if isinstance(s, str)))))
+
+    def table(x):
+        if x.dtype == bool or not x.ndim:
+            return as_function(x) if x.ndim else f"({str(x.item()).lower()})"
+        return as_function(x).replace("(.of ", "(")
+
+    before, after = (q.loaded.calculate(q.loaded.exact, side, given) for side in ("before", "after"))
+    at = next(i for i in np.ndindex(before.shape) if before[i] == before[i] and before[i] != after[i])
+    ranges = len([1 for _, kind in q.inputs.values() if kind == "number" and q.loaded.chip.bits])
+    sized = sum(1 + bool(most) for most in q.sizes.values())
+    small, here = "(by first | decide | decide +kernel)", ""
+    here = "".join(f" {i} (by decide)" for i in at)
+    words = " ".join([*map(str, named.values()), *(table(given[x]) for x in q.inputs)])
+    rules = " ".join([small] * (sized + ranges + ("applies" in results)))
+    return f"theorem broken : ¬ Claim := fun h =>\n  absurd (h {words} {rules}{here})\n    {small}\n"
+
+
 def claim_for(text, within=False):
     """{"claim": Lean's text, "says": ..., "tested": how many inputs, "missed": [...]} or {"problem": ...}"""
     try:
@@ -897,7 +1045,7 @@ def claim_for(text, within=False):
             return {"problem": problem}
     except (ArithmeticError, LookupError, NameError, SyntaxError, TypeError, ValueError) as problem:
         return {"problem": str(problem) if isinstance(problem, CantTranslate) else f"{type(problem).__name__}: {problem}"}
-    return {"claim": claim, "says": says, "tested": count, "missed": missing}
+    return {"claim": claim, "says": says, "tested": count, "missed": missing, "numbers": q.about()}
 
 
 def main():

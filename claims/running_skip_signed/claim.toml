@@ -1,0 +1,10 @@
+says = "In a kernel that divides by the largest score so far, blocks of hidden keys can be skipped without changing the answer, if their values are finite. This holds for numbers with two zeros, 0 and -0, as real chips have them."
+numbers = "any that follow the rules in Model/SignedKernel.lean, with rounding, infinity and NaN. 0 and -0 count as the same answer, and so do all NaNs"
+assumes = [
+    "A hidden key's score is minus infinity, and the largest score starts at a finite number.",
+    "The total starts at 0, or at another number without a minus sign, and weights never have one.",
+    "The largest of some numbers is one of them, and minus infinity never replaces a finite one. NaN may get lost.",
+    "exp(a - a) is exactly 1 for a finite a, and times 1 changes nothing.",
+]
+not_covered = "How the matrix units add up, which blocks the mask's formula picks (another claim), and the kernel's code."
+from = "agentic-attention, passes/one_kernel.py"

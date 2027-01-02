@@ -33,6 +33,8 @@ commands can use it. Everything is plain Python and Lean. Claude Code is the age
 
    [Examples](tests/rounding). The file starts with everything a question can say.
 
+For whole numbers, such as places in a table, say `bits = "int32"` or `bits = "whole"`. [Examples](tests/whole)
+
 Read "Not covered" in every answer. Write what the program really does: `sum(a * b)` rounds every product, `a @ b` only the finished sum.
 
 ## Get a proof
@@ -46,7 +48,8 @@ This needs Lean, see [Try it](README.md#try-it).
 3. When it has stopped: `python loop/loop.py close FOLDER`, with the folder from that line.
    - With Claude Code, add `--transcript LOG`. That counts tokens, and lists everything the agent touched outside its folder.
    - With another agent, read its log yourself. Finished proofs are in `claims/`, and it isn't supposed to look there.
-4. `python loop/loop.py answer NAME` says proved, broken or not settled, and what the answer doesn't cover.
+4. `python loop/loop.py answer NAME` checks the proof again and says proved, broken or not settled, and what the answer doesn't cover. If it
+   says "CAREFUL", something was changed after the proof. Then don't rely on it.
 
 Don't write or change the claim yourself to make it easier to prove. If the translation doesn't know something in your question, `ask`
 says what. Then a person has to write the claim, or read yours before anyone relies on it. [More about asking and answers](loop/)
