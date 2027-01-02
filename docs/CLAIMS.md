@@ -30,6 +30,21 @@ The translation and the checks are stricter now. If you have an answer from an o
 - **Rounding limits:** if the kernel lists its inputs in another order than `inputs`, or if the question uses `known(...)`, which is only assumed.
 - **Checks of a compiler pass:** `skip_masked` with an unusual test for infinity or with positions in narrow number types, or a pass that crashed.
 
+## How we test the translation
+
+Reviewers attack each version, and every way around becomes [a test](../tests/test_ways_around.py). Each round has a new reviewer, an AI agent that hasn't seen
+the code before. It looks for a question that gets "proved" although the two functions differ. There were seven rounds so far:
+
+| Round | Found | What came out of it |
+|---|---|---|
+| 1 | 8 problems, such as names with two meanings and inputs in another order | Names and order are checked |
+| 2 | 10 ways around, such as NumPy's whole numbers and tables with a second name | Every question is also calculated in plain NumPy, and in variants |
+| 3 | 9, such as 0 and -0, and rare conditions | The translation follows what kind of number each value is |
+| 4 | 10 more of these kinds | Only [a short list of steps](../tools/steps.py) is allowed |
+| 5 | 1, a sum over no direction, and 2 small things | It's off the list |
+| 6 | 2, such as NumPy's `dot` with infinity times 0, and 1 small thing | [Random questions](../tests/test_random.py) are a test |
+| 7 | 1, a large number that NumPy rounds, and 3 things that the answer didn't say | It's refused, and the answer says all three |
+
 ## What these numbers leave out
 
 - **Success rate.** All rounds counted, also repeats and claims that aren't in the list, there were 46. 44 ended with a proof or a
