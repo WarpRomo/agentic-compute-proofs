@@ -44,7 +44,7 @@ None of the claims in this repo and none of the published limits is wrong becaus
 | 6 | 2 serious ones: NumPy's `dot` with infinity times 0, and a helper that changes its caller's table. 1 small one | Took both off the list, and made the reviewer's random questions [a test](../tests/test_random.py) |
 | 7 | 1 serious one: a large whole number that's worked out, like `2**53 + 1`, and that NumPy rounds. 3 things that the answer didn't say | Refused, also for decimal numbers in `applies`. The answer says all three now |
 
-Every round found something serious, so there may be more.
+The translation is tested, not proved.
 
 ## What these numbers leave out
 

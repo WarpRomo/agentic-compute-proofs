@@ -4,10 +4,6 @@ An agentic system for checking and proving optimizations in compilers and kernel
 "is this shortcut always right?" and gets back **proved**, **broken** or **not settled**. Tests try some inputs. A proof covers every
 input that meets its assumptions.
 
-> **Be careful with claims that were translated from Python.** Before January 2, 2027, some "proved" answers could be wrong. We repaired that, and had
-> each repair attacked by a new reviewer. All of them found a way around it, so there may be more. Now only a short list of steps is allowed, and everything else gets
-> "not supported". [What was wrong, and what each round found](docs/CLAIMS.md#corrected-on-january-2-2027)
-
 One of three connected projects. [agentic-attention](https://github.com/WarpRomo/agentic-attention) is an agentic system for improving ML
 compilers, and [agentic-kernels](https://github.com/WarpRomo/agentic-kernels) is one for writing and tuning kernels across chips.
 
@@ -134,6 +130,8 @@ assumes. The rounding limits rest on four: [rounding](claims/rounding/Claim.lean
 - The search and the proved limits use a model of a chip. A compiler can also put its own steps in place of yours, so
   [test on the chip too](chips/#what-we-measured).
 - "Nothing found" is not a proof.
+- Questions can use [a short list of steps](tools/steps.py), each tested against Python. Anything else gets "not supported". This is stricter since
+  January 2, 2027, so ask again if you have an older answer. [What changed](docs/CLAIMS.md#corrected-on-january-2-2027)
 - It isn't shown that asking makes an agent's result better.
 - All measured on one laptop.
 
