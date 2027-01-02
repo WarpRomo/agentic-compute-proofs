@@ -17,9 +17,10 @@ noncomputable def right (n : ℕ) (hidden : ℕ → Bool) (score v : ℕ → ℝ
 def Rounds (rel x stored : ℝ) : Prop := |stored - x| ≤ rel * |x| + 1 / 2 ^ 25
 
 /-- What we measured about Intel's own softmax. A weight is either 0, and then the exact one is at most 1/16000. Or it is
-the exact one times a factor `c` that is the same for the whole row, up to 1/128 of it. -/
+the exact one times a factor `c` that is the same for the whole row, up to 1/128 of it. The factor cancels, so it can be any
+positive number, but the weights add up to between 0.9 and 1.03. -/
 def IntelSoftmax (n : ℕ) (hidden : ℕ → Bool) (score p : ℕ → ℝ) : Prop :=
-  ∃ c : ℝ, 19 / 20 ≤ c ∧ c ≤ 21 / 20 ∧ ∀ i < n,
+  9 / 10 ≤ ∑ i ∈ range n, p i ∧ ∑ i ∈ range n, p i ≤ 103 / 100 ∧ ∃ c : ℝ, 0 < c ∧ ∀ i < n,
     (p i = 0 ∧ softmax n hidden score i ≤ 1 / 16000) ∨
       |p i - c * softmax n hidden score i| ≤ 1 / 128 * (c * softmax n hidden score i)
 

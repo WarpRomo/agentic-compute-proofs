@@ -1,4 +1,4 @@
-"""The fixed test of docs/NPU-SOFTMAX.md:  python chips/npu_softmax.py [NPU]     Prints one line per case, and every exception.
+"""The fixed test of docs/NPU-SOFTMAX.md, second attempt:  python chips/npu_softmax.py [NPU]     Prints one line per case, and every exception.
 
 Does Intel's softmax do what claims/npu_softmax_limit assumes, and does the whole formula stay within the proved limit?
 """
@@ -11,7 +11,7 @@ import openvino as ov
 from openvino import opset13 as op
 
 DEVICE = sys.argv[1] if len(sys.argv) > 1 else "NPU"
-SEEDS, KEYS, ROWS = (101, 102, 103, 104, 105), (16, 64, 128, 256, 512, 768, 1000, 1024), 256
+SEEDS, KEYS, ROWS = (201, 202, 203, 204, 205), (16, 64, 128, 256, 512, 768, 1000, 1024), 256
 SCALE, BOOST = 4096.0, 64.0
 
 
@@ -70,7 +70,7 @@ def exact(score, times):
 
 
 def main():
-    core, worst, broken, rows_tried = ov.Core(), {"zero": 0, "apart": 0, "factor": [9, 0], "limit": 0}, [], 0
+    core, worst, broken, rows_tried = ov.Core(), {"zero": 0, "apart": 0, "sum": [9, 0], "limit": 0}, [], 0
     print(f"{core.get_property(DEVICE, 'FULL_DEVICE_NAME')}, OpenVINO {ov.__version__}")
     for n, rows in [(n, ROWS) for n in KEYS] + [(1024, 8192)]:
         columns = min(rows, 512)
@@ -82,12 +82,12 @@ def main():
             zero = np.where(p == 0, q, 0).max(1) * 16000
             ratio = np.where(p == 0, np.nan, p / np.where(q == 0, np.nan, q))
             high, low = np.nanmax(ratio, 1), np.nanmin(ratio, 1)
-            apart, factor = (high - low) / (high + low) * 128, (high + low) / 2
+            apart, total = (high - low) / (high + low) * 128, p.sum(1)
             for name, x in (("zero", zero), ("apart", apart)):
                 worst[name] = max(worst[name], x.max())
-            worst["factor"] = [min(worst["factor"][0], factor.min()), max(worst["factor"][1], factor.max())]
+            worst["sum"] = [min(worst["sum"][0], total.min()), max(worst["sum"][1], total.max())]
             strange = (~np.isfinite(p) | (p < 0) | ((p > 0) & (q == 0))).any(1)  # q is 0 for a hidden key
-            bad = strange | ~((zero <= 1) & (apart <= 1) & (factor >= 0.95) & (factor <= 1.05))
+            bad = strange | ~((zero <= 1) & (apart <= 1) & (total >= 0.9) & (total <= 1.03))
             broken += [f"softmax: {n} keys, seed {seed}, row {i}" for i in np.flatnonzero(bad)]
             aim = p * p / (p * p).sum(1, keepdims=True) > right
             plan = {"random": rng.uniform(-14, 14, (n, columns)), "against": 14.0 * np.where(aim[:columns], 1, -1).T,

@@ -60,5 +60,19 @@ Added on January 1, 2027, after [the one run](../evidence/npu_softmax_first_test
 - **What held:** the other parts of the description had no exception. A weight became 0 only up to 98% of the allowed size, and apart from the
   shared factor the others used 59% of what was allowed. The whole formula was at most 0.40% of the largest value off.
 - **What it means:** as we said before, one exception is enough. There's no limit for this chip from this test.
-- **Why:** we chose 1.05 without thinking it through. The chip seems to give the lost weights to the others. With 1,024 keys, each losing at
-  most 1/16000, that's up to 6.4% of everything. So the others can grow by a factor of 1 / (1 - 0.064) = 1.07.
+- **Why:** we chose 1.05 without thinking it through. We looked at the same rows again. The chip's weights add up to between 0.933 and 1.013,
+  so in some rows it gives the lost weights to the others, and in some it doesn't. With 1,024 keys, each losing at most 1/16000, up to 6.4%
+  can be lost. So the shared factor can get to about 1.07.
+
+## Second attempt
+
+**Planned on January 1, 2027, after the first test failed and before the second test.** So this description was changed to fit what the first
+test showed. Only new rows can test it.
+
+- **Rule 1 stays:** where the chip gives 0, the exact weight is at most 1/16000.
+- **Rule 2 loses its range:** every other weight is the exact one times a positive factor that the whole row shares, up to 1/128. The factor
+  may be any size, because the formula divides it away.
+- **Rule 3 is new:** the chip's weights add up to between 0.9 and 1.03. The proof needs this so that nothing gets too large or too small.
+- **The same limit:** 2.5% of the largest value. [The claim](../claims/npu_softmax_limit/Claim.lean) is changed in these rules only.
+- **The same test, with 5 new seeds,** run once. One exception means no limit, again.
+- If it passes, we say that it was the second attempt.
