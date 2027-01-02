@@ -4,6 +4,9 @@ An agentic system for checking and proving optimizations in compilers and kernel
 "is this shortcut always right?" and gets back **proved**, **broken** or **not settled**. Tests try some inputs. A proof covers every
 input that meets its assumptions.
 
+> **Warning, January 1, 2027: don't rely on new answers from this version.** In some cases it can say "proved" about something false.
+> A repair is being tested. [What's affected, and what isn't](docs/CLAIMS.md#known-problems-in-this-version)
+
 One of three connected projects. [agentic-attention](https://github.com/WarpRomo/agentic-attention) is an agentic system for improving ML
 compilers, and [agentic-kernels](https://github.com/WarpRomo/agentic-kernels) is one for writing and tuning kernels across chips.
 
@@ -29,7 +32,7 @@ flowchart TB
   [How to ask](AGENTS.md#get-a-proof)
 - **Get a proved limit on rounding errors** in a small kernel. [Results](#results)
 - **Measure how your chip rounds,** and use that in a question. [Done](chips/) for an Intel NPU, GPU and CPU, and for an NVIDIA GPU.
-- **Check what a real compiler pass did** against proved rules. [Done](bridge/check.py) for three passes, on NVIDIA and Intel GPUs.
+- **Check what a real compiler pass did** against proved rules. [Done](bridge/check.py) for three passes, on programs compiled for NVIDIA and Intel GPUs. They didn't run on one for this.
 - **Let your own agent ask while it works.** [Done once](EXPLAINED.md#7-the-first-agent-that-asked), with an agent that was improving a
   compiler for an Intel NPU.
 

@@ -21,6 +21,28 @@ counterexample that Lean checked.
 | Asking makes the result better | **Not shown.** Neither example that changed the pass went wrong on the real chip, and we had no round without questions to compare with | None | |
 | Any coding agent can use it | Nothing in it needs a certain product, except for counting tokens and listing what an agent read. [Instructions](../AGENTS.md) | **Not tested** with an agent other than Claude Code | An agent that can run commands and can't follow the instructions |
 
+## Known problems in this version
+
+Found by a reviewer on January 1, 2027. We confirmed each one by running it on this version, or by reading the code, as noted. Until the repair
+is out, don't rely on a new "proved" from these tools.
+
+| Problem | What can go wrong | How we know |
+|---|---|---|
+| `tools/rounding.py` gives inputs to the kernel by their place, not by their name | If `kernel(b, a)` lists its inputs in another order than `inputs`, the limit is for the wrong ranges. In our example it's "proved" that the error is at most 0.00015, and it can be 0.05 | Run, up to "proved" |
+| The translation into Lean mixes up names | If a loop variable or a name inside an `if` is also a constant of the file, or a function or constant is defined twice, the claim can be about something else than the Python | Run: we got claims where the Python versions differ and the two sides in Lean don't. We didn't run a proving agent on them |
+| The translation is only compared with Python on rows of up to 4 numbers in most tests | A mistake that only shows in longer rows isn't noticed. Examples: `~` on Python's own `True`, and `x if ... else 1.0` where `x` is a table | Translations run, sizes by reading the code |
+| The check of the pass `skip_masked` only looks if a test for infinity is there, not if it's the right one | It accepts a pass that tests the wrong thing | Run, with two wrong tests |
+| If a pass crashes, the compiler goes on without it, and no check notices | The answer can be "follows the rules" although the pass did nothing for some programs | Run, when our own check crashed by accident |
+| That check also leaves out number types in positions | A position that gets too large for its type isn't noticed | By reading the code |
+| A fact given with `known(...)` in a rounding question is assumed | The answer says "PROVED" first, and only later that the fact wasn't proved | By reading the code |
+| The plain words in `claim.toml` have no fingerprint | Someone could change them while an agent works, and only the Lean claim is compared | By reading the code |
+
+**What isn't affected, as far as we have checked**
+- **The 23 claims.** 19 were written by hand, so the translation has nothing to do with them. The repaired translation gives the same claims for the other
+  four. Lean still has to compare those with the Python on long rows.
+- **The published rounding limits.** All kernels in this repo list their inputs in the right order.
+- **`skip_masked` in 57 programs.** With an exact comparison, the 37 that we ran again have the right test. The other 20 are still to come.
+
 ## What these numbers leave out
 
 - **Success rate.** All rounds counted, also repeats and claims that aren't in the list, there were 46. 44 ended with a proof or a
