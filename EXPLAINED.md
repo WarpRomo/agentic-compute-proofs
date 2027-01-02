@@ -42,7 +42,7 @@ In softmax attention zeros aren't harmless, because e^0 = 1: an extra key with s
 
 **Assumed:** exact numbers. The larger mask agrees with the old one on the old keys, and hides every extra key.
 
-**A detail worth knowing:** Lean says 0 / 0 = 0, and a chip says NaN. If all keys are masked, that would hide a difference. So the theorem also says that the two sums themselves are equal, before dividing.
+**A detail worth knowing:** Lean says 0 / 0 = 0, and a chip says NaN. If all keys are masked, that would hide a difference. So a [second theorem](ComputeProofs/General/Pad.lean) says that the two sums themselves are equal, before dividing.
 
 ## 3. Softmax attention in pieces
 
@@ -135,7 +135,7 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 
 **What could go wrong?** The kernel only tests the values for infinity and NaN, not the scores or the largest one so far. Is that enough?
 
-**[Proved](claims/running_skip/Claim.lean): yes,** with rounding, whatever the scores are. If the largest score becomes infinite or NaN, the answer is NaN with and without skipping, so skipping hides nothing. The rules this needs are in [Model/OneKernel.lean](Model/OneKernel.lean), with a proof that they don't contradict each other.
+**[Proved](claims/running_skip/Claim.lean): yes,** with rounding, whatever the scores are. If the largest score becomes infinite or NaN, the answer is NaN with and without skipping, so skipping hides nothing. The rules this needs are in [Model/OneKernel.lean](Model/OneKernel.lean), with a proof that they don't contradict each other. **One of them is too strong for real chips:** it says that dividing by 0 and by -0 gives the same. Real chips give infinity and minus infinity. In the kernel the total starts at 0 and only adds weights, which are never negative, so it should never be -0. But this claim doesn't say so, and it doesn't cover standard rounded numbers yet.
 
 **Checked on the real pass,** in 57 programs compiled with all of the compiler's NVIDIA passes, without a GPU. It skips something in 25 kernels. For each of them, [our script](bridge/walk.py) checks that:
 - the kernel is the one without skipping, plus a test in front of every two steps, and nothing else
@@ -179,11 +179,11 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 | The size of a row of 128 numbers, sqrt(mean(x²)), numbers from -1,000 to 1,000 | **Broken:** x² gets too large | infinitely far |
 | The same from -40,000 to 40,000, divided by the largest first | 0.26% | 0.11% |
 
-The limits hold for these inputs, on a chip that rounds as the question says and adds up in 32 bits. Whether a chip does has to be tested on it. Percentages are of the largest possible value, or of the result in the last row. The limits are careful: real errors are usually much smaller.
+The limits hold for these inputs, on a chip that rounds as the question says and adds up in 32 bits. In these questions `exp` rounds as well as any other step. On the NPU we measured up to 0.064% for it, more than the 0.049% that these limits allow, so the third row isn't a limit for that NPU. `chip = "intel-npu"` uses the measured number. Whether a chip does has to be tested on it. Percentages are of the largest possible value, or of the result in the last row. The limits are careful: real errors are usually much smaller.
 
 **What ranges can't show:** softmax is an average, so its answer can't be larger than the largest value. The calculation only looks at ranges, so it can't see that. `tools/rounding.py` recognises averages, also with the weights divided first or the factors swapped, and uses [proved facts](claims/average_facts/Claim.lean) about them. Facts that you add yourself with `known` are only tested. The answer lists them as assumed.
 
-**What an agent corrected:** we claimed a similar fact about the size of a row, for any row. [It's false](claims/row_size_cancelled/Proof.lean): if the row comes from large numbers that cancelled, its errors are still relative to those. Now the calculation first counts the error again, relative to the row itself (`afresh`), and [the fact holds](claims/row_size_facts/Claim.lean).
+**What an agent corrected:** we claimed a similar fact about the size of a row, for any row. [It's false](claims/row_size_cancelled/Proof.lean): errors are counted relative to the larger numbers that a row was made from, and those can be larger than the row itself. The agent's example is the single number max(-2, 0), which is 0 and has size 2. Only our way of counting errors was wrong here. Nobody showed that the two sizes of a row differ. Now the calculation first counts the error again, relative to the row itself (`afresh`), and [the fact holds](claims/row_size_facts/Claim.lean).
 
 **What it leaves open:**
 - Whether the chip rounds as described. [chips/](chips) has measured rules for four chips, and `chip = "intel-npu"` uses them. Measuring can show that a rule is wrong, but not that it always holds. And a compiler can replace steps by its own: on the NPU, a written-out softmax was up to 1.4% off, more than its steps explain.
@@ -205,7 +205,7 @@ So on the evidence we have, neither change was needed. We don't know what the ag
 - [Squaring the weights of half the scores](claims/softmax_of_half_squared/Claim.lean), the formula in the pass, gives the same numbers as plain softmax attention.
 - [Dividing at the end](claims/divide_at_the_end/Claim.lean), from an earlier version that wasn't accepted, does too.
 
-**This proves the math, not what the NPU calculates.** The proofs have no rounding, and no number in them gets too large or too small for 16 bits. They take softmax as exact, while the pass uses Intel's own softmax, which rounds and turns small weights into 0. And they are about the formula in the question, not about the Python code of the pass.
+**This proves the math, not what the NPU calculates.** The proofs have no rounding, and no number in them gets too large or too small for 16 bits. They take softmax as exact, while the pass uses Intel's own softmax, which rounds and turns small weights into 0. And they are about the formula in the question, not about the Python code of the pass. The pass also has a line that gives NaN for a row in which every key is hidden, because Intel's softmax gives zeros there. In the claim, exact softmax gives NaN by itself.
 
 ## 8. From a question to a claim, without a person
 
@@ -224,7 +224,7 @@ No agent writes the claim, because then it could make its own task easier withou
 
 **The pass:** `two_halves` of agentic-attention splits each 32-bit number into two 16-bit halves, so that a GPU's matrix units can multiply it. Much larger numbers get a round of their own, and keep about 14 bits or more there, where the others keep about 22.
 
-**What we did:** the pass had passed all of that project's checks. We wrote its arithmetic down step by step in simulated 16-bit and 32-bit numbers, and looked for inputs where it's less exact than plain 32 bits. That was a simulation written for this pass, not the search tool, and not a proof.
+**What we did:** the pass had passed all of that project's checks. We wrote its arithmetic down step by step in simulated 16-bit and 32-bit numbers, and looked for inputs where it's less exact than plain 32 bits. That was a [simulation written for this pass](evidence/two_halves.py), not the search tool, and not a proof.
 
 **What came out,** for 64 numbers that are all 1 except one or two:
 
@@ -238,7 +238,7 @@ No agent writes the claim, because then it could make its own task easier withou
 
 ## What the agents' proofs assume
 
-The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
+The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Lean has checked that exact numbers follow them, but not yet that any rounded numbers do. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
 
 For the largest score the order matters. Chips may write it as `(a < b) ? b : a`, and every comparison with NaN is false. With the largest score so far as `a`, a hidden key changes nothing. As `b`, a hidden key can wipe out a NaN that was there before.
 
@@ -249,7 +249,7 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 ## What is not proved
 
 - **Rounding,** in the proofs above. A faster algorithm can be exact on paper and still lose accuracy in 16 bits. Only the proofs about hidden keys and about loops allow rounding, and part 6 is about nothing else.
-- **The passes.** For three passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
+- **The passes.** For three passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. Where a mask hides its result, `skip_masked` also leaves out the product of query and key itself. No theorem here says that. Our script only checks that the mask is the program's own. The proof about `small_changes` is for one pattern: one fade, one reading and one write for each token. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
 - **That the definitions match the code.** Apart from part 5, they were compared by reading only. A proof about the wrong program is worth nothing, so read them too.

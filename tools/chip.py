@@ -348,6 +348,8 @@ def settings(name, bits):
     zero = {k for k, v in steps.items() if v.get("too small", "keeps them") != "keeps them"}
     if both["too small"] != "keeps them" or both["tiny products that add up"] != "fine":
         zero.add("multiply")  # not alone, but before a sum
+    if mixed := [k for k, v in steps.items() if str(v.get("too large", "")).startswith("differs")]:
+        raise ValueError(f"on {name}, a result that gets too large isn't always the same in: {', '.join(mixed)}. Describe the chip by hand instead")
     few = {k for k, v in (("matmul", rules["matmul"]), ("sum", both)) if bits == 16 and v["digits while adding up"] in range(14)}
     few |= {k for k in ("matmul", "sum") for x, v in steps.get(k, {}).items() if "small numbers" in x and v != "counted"}
     softmax = rules["softmax written out"]

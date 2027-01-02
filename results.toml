@@ -1,4 +1,4 @@
-# Everything this project calls proved. tools/check.py checks exactly this list.
+# The results in ComputeProofs/. tools/check.py checks each one. The claims that agents settled are apart, in claims/.
 # `about` says what kind of thing is proved: so far only the math, never the code itself.
 
 [[result]]

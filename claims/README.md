@@ -11,19 +11,19 @@ work on are kept back, so that the answers don't reach them. One more agent prov
 | Hidden keys can be skipped without checking that | [**Broken**](skip_masked_unchecked/Proof.lean) | 1 |
 | Hidden keys can be skipped when looking for the largest score | [**Proved**](skip_masked_max/Proof.lean) | 1 |
 | The same, with the two sides of the comparison swapped | [**Broken**](skip_masked_max_right/Proof.lean) | 1 |
-| Flash Attention, a way to compute attention in pieces, may guess the largest score: any guess gives the same answer | [**Proved**](any_reference/Proof.lean) | 1 |
+| Flash Attention, a way to compute attention in pieces, may guess the largest score: in exact numbers, any guess gives the same answer | [**Proved**](any_reference/Proof.lean) | 1 |
 | A memory can be kept as its old version plus a list of changes | [**Proved**](small_changes/Proof.lean) | 1 |
 | Splitting a loop in two, as the compiler pass `shared_heads` does, changes no result, if the loops run in the order the program lists them | [**Proved**](shared_heads/Proof.lean) | 1 |
-| Swapping the numbers of loops, as that pass also does, changes no result | [**Proved**](shared_heads_swap/Proof.lean) | 1 |
+| Swapping the numbers of loops, as that pass also does, changes no result. This only renames them. What the new order does is the next claim | [**Proved**](shared_heads_swap/Proof.lean) | 1 |
 | Loops inside each other can go in any order: same results, each exactly as often | [**Proved**](loop_order/Proof.lean) | 1 |
-| If the formula of the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](masked_blocks/Proof.lean) | 1 |
-| Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, infinity and NaN | [**Proved**](skip_blocks/Proof.lean) | 1 |
+| If our copy in Lean of the formula in the pass `skip_masked` says that a mask hides a whole block, it does, for every mask | [**Proved**](masked_blocks/Proof.lean) | 1 |
+| Skipping those blocks changes neither a row's sum nor its largest score, also with rounding, if nothing that a hidden key is combined with is infinite or NaN | [**Proved**](skip_blocks/Proof.lean) | 1 |
 | For any kernel built from a fixed set of steps, our calculation of how far off rounding can make it is right | [**Proved**](rounding/Proof.lean) | 1 |
 | The ranges it finds for a kernel's exact values are right too | [**Proved**](ranges/Proof.lean) | 1 |
 | The facts it needs about averages and softmax, which ranges alone don't show | [**Proved**](average_facts/Proof.lean) | 1 |
 | The facts it needs about the size of a row, if it is divided by its largest number first | [**Proved**](row_size_facts/Proof.lean) | 1 |
-| The same facts, if the row comes from large numbers that cancelled | [**Broken**](row_size_cancelled/Proof.lean) | 1 |
-| A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN | [**Proved**](running_skip/Proof.lean) | 1 |
+| The same facts, if the size of an error is still counted from the larger numbers that made the row. The two sizes of the row may still be equal | [**Broken**](row_size_cancelled/Proof.lean) | 1 |
+| A kernel that divides by the largest score so far can skip them too, and only has to test the values for infinity and NaN. This assumes that dividing by 0 and by -0 gives the same, which real chips don't do | [**Proved**](running_skip/Proof.lean) | 1 |
 | Attention may leave out every weight below 1/4096, if the result may be off by 1%, for up to 64 numbers from 0 to 1,000 plus 1,000 | [**Broken**](tiny_weights/Proof.lean) | 1 |
 | Hidden keys can be skipped if everything they are combined with is finite. The claim comes from a question in Python, without rounding | [**Proved**](skip_masked_asked/Proof.lean) | 1 |
 | Softmax attention can square the weights of half the scores instead, and divide the answer by their sum. This proves the math, not what the NPU calculates | [**Proved**](softmax_of_half_squared/Proof.lean) | 2 |

@@ -9,8 +9,12 @@
 
     look, try and finish are for the agent.
 
-An agent gets the claim and the definitions, never a finished proof. It can't change the claim, the
-checker or the count of tries. An answer is "proved", "broken" (proved to be false) or "not settled".
+An agent gets the claim and the definitions, never a finished proof. An answer is "proved", "broken" (proved
+to be false) or "not settled".
+
+`close` and `answer` check the proof again, with definitions compiled afresh, and don't believe what was written down before.
+Everything they rest on is outside the agent's folder: the claim, the checker and the count of tries. An agent with your rights on this
+computer could still change those, so `start` prints a fingerprint of the claim, and `close` lists what the agent touched.
 """
 
 import argparse
@@ -46,26 +50,30 @@ def write(path, what):
     half.replace(path)
 
 
-def models(text, found=()):
-    """The Model files a Lean file needs, and those they need."""
-    found = list(found)
-    for name in re.findall(r"^import (Model\.\w+)", text, re.MULTILINE):
-        if name not in found:
-            found.append(name)
-            path = HOME / (name.replace(".", "/") + ".lean")
-            found = models(path.read_text(encoding="utf-8"), found)
-    return found
-
-
 def rounds(run):
     return sorted((p for p in run.glob("round*") if p.is_dir()), key=lambda p: int(p.name[5:]))
+
+
+def kept(folder):
+    """Where we write down how a round goes: next to the agent's folder, not in it. Older rounds have it inside."""
+    new = folder.parent / "kept" / f"{folder.name}.json"
+    old_round = "fingerprint" not in read(folder.parent / "run.json")
+    return folder / "state.json" if old_round and not new.exists() else new
+
+
+def same_claim(run):
+    """The claim, if it's still the one that the run began with."""
+    claim, began = claim_in(run) / "Claim.lean", read(run / "run.json").get("fingerprint")
+    if began and check.fingerprint(claim) != began:
+        raise SystemExit(f"{claim} isn't the claim that this run began with. Nothing here counts.")
+    return claim
 
 
 def notes(run, given, outline=None):
     """What this agent hears: earlier rounds on this claim, and lessons from other claims."""
     lines = []
     for folder in rounds(run):
-        state = read(folder / "state.json")
+        state = read(kept(folder))
         lines.append(f"## An earlier agent on this claim: {state['verdict']} after {len(state['tries'])} tries")
         if (path := folder / "lessons.json").exists():
             said = read(path)
@@ -93,10 +101,13 @@ def compile_claim(claim):
 ASKED = "a question"  # the claim of a run that began with `ask`. It's in the run's own folder
 
 
+def claim_of(run, name):
+    return run / "claim" if name == ASKED else HOME / "claims" / name
+
+
 def claim_in(run):
     """The folder with the claim of this run."""
-    name = read(run / "run.json")["claim"]
-    return run / "claim" if name == ASKED else HOME / "claims" / name
+    return claim_of(run, read(run / "run.json")["claim"])
 
 
 def ask(args):
@@ -136,9 +147,12 @@ def ask(args):
 def answer(args):
     """The whole answer to a question: with rounding from the search, and without it from Lean."""
     run = WORK / args.name
-    found, last = read(run / "search.json"), read(rounds(run)[-1] / "state.json")
-    verdict = last["tries"][-1] if last["tries"] else {"verdict": "not settled", "problem": "no try was made", "axioms": []}
-    print(check.in_words(run / "claim/Claim.lean", verdict))
+    folder = rounds(run)[-1]
+    found, last, claim = read(run / "search.json"), read(kept(folder)), same_claim(run)
+    none = {"verdict": "not settled", "problem": "no try was made", "axioms": []}
+    verdict = again(folder, last) or (last["tries"][-1] if last["tries"] else none)
+    print(check.in_words(claim, verdict))
+    print(f"\nThe claim's fingerprint: {check.fingerprint(claim)[:16]}")
     if verdict["verdict"] == "broken" and not read(run / "run.json").get("within"):
         print("\nThe two may still be close. To ask if they stay within the question's `error`, use `ask` with --within.")
     print(f"\nWith rounding, we only searched:\n{search.in_words(found)}")
@@ -149,23 +163,24 @@ def start(args):
     run.mkdir(parents=True, exist_ok=True)
     settings = run / "run.json"
     if not settings.exists():
-        write(settings, {"claim": args.claim, "tries": args.tries, "lessons": args.lessons, "outline": args.outline})
+        write(settings, {"claim": args.claim, "tries": args.tries, "lessons": args.lessons, "outline": args.outline,
+                         "fingerprint": check.fingerprint(claim_of(run, args.claim) / "Claim.lean")})
     settings = read(settings)
     if settings["claim"] != args.claim:
         raise SystemExit(f"{args.name} is about {settings['claim']}. Choose another name.")
     for folder in rounds(run):
-        state = read(folder / "state.json")
+        state = read(kept(folder))
         if not state["closed"]:
             raise SystemExit(f"{folder} isn't closed yet.")
         if state["verdict"] != "not settled":
             raise SystemExit(f"Settled: {state['verdict']}. See {folder / 'Proof.lean'}")
-    claim = claim_in(run)
+    claim = same_claim(run).parent
     known = notes(run, settings["lessons"], settings.get("outline"))
     compiled = compile_claim(claim / "Claim.lean")
     folder = run / f"round{len(rounds(run)) + 1}"
     (folder / "Model").mkdir(parents=True)
     shutil.copy(claim / "Claim.lean", folder)
-    for name in models((folder / "Claim.lean").read_text(encoding="utf-8")):
+    for name in check.models((folder / "Claim.lean").read_text(encoding="utf-8")):
         shutil.copy(HOME / (name.replace(".", "/") + ".lean"), folder / "Model")
     shutil.move(compiled, folder / ".lean")  # what `look` uses, so changing Claim.lean changes nothing
     (folder / "Proof.lean").write_text(START, encoding="utf-8")
@@ -185,12 +200,14 @@ def start(args):
     )  # fmt: skip
     (folder / "prompt.md").write_text(prompt, encoding="utf-8")
     state = {"verdict": "not settled", "tries": [], "looks": 0, "began": time.time(), "closed": False}
-    write(folder / "state.json", state)
+    kept(folder).parent.mkdir(exist_ok=True)
+    write(kept(folder), state)
+    print(f"The claim's fingerprint is {check.fingerprint(claim / 'Claim.lean')[:16]}. `answer` prints it again, so you can compare.\n")
     print(f"Start one new agent with exactly this prompt:\n\nRead {(folder / 'prompt.md').as_posix()} and do what it says.")
 
 
 def open_state(folder):
-    state = read(folder / "state.json")
+    state = read(kept(folder))
     if state["closed"]:
         raise SystemExit("This round is over.")
     return state
@@ -204,7 +221,7 @@ def look(args):
     folder = Path(args.folder).resolve()
     state = open_state(folder)
     state["looks"] += 1
-    write(folder / "state.json", state)
+    write(kept(folder), state)
     text = (folder / "Look.lean").read_text(encoding="utf-8")
     if problem := check.refused(text, finished=False):
         raise SystemExit(problem)
@@ -224,14 +241,14 @@ def attempt(args):
         raise SystemExit(f"Already settled: {state['verdict']}. Write lessons.json and run finish.")
     if len(state["tries"]) >= run["tries"]:
         raise SystemExit("No tries left. Write lessons.json and run finish.")
-    claim = claim_in(folder.parent) / "Claim.lean"  # the original, not the agent's copy
+    claim = same_claim(folder.parent)  # the original, not the agent's copy
     result = check.check_answer(claim, folder / "Proof.lean")
     if result["problem"]:
         result["problem"] = shorter(result["problem"])
     state["tries"].append(result | {"after": round(time.time() - state["began"])})
     state["verdict"] = result["verdict"]
     shutil.copy(folder / "Proof.lean", folder / f"try{len(state['tries'])}.lean")
-    write(folder / "state.json", state)
+    write(kept(folder), state)
     print(check.in_words(claim, result))
     print(f"\n{run['tries'] - len(state['tries'])} tries left.")
 
@@ -290,9 +307,21 @@ def outside(used, folder):
     return found
 
 
+def again(folder, state):
+    """Check a settled answer once more, from the files alone. Only this verdict counts."""
+    if state["verdict"] == "not settled":
+        return None
+    found = check.check_answer(same_claim(folder.parent), folder / "Proof.lean", fresh=True)
+    if found["verdict"] != state["verdict"]:
+        print(f"CAREFUL: {kept(folder)} says {state['verdict']}, but the proof in this folder gives {found['verdict']}. {found['problem'] or ''}")
+    state["verdict"] = found["verdict"]
+    return found
+
+
 def close(args):
     folder = Path(args.folder).resolve()
     state = open_state(folder)
+    again(folder, state)
     state |= {"closed": True, "minutes": round((time.time() - state["began"]) / 60, 1)}
     if args.transcript:
         used, state["tokens"] = calls(args.transcript)
@@ -303,7 +332,7 @@ def close(args):
             print(f"Outside its folder: {line}")
     else:
         print("No log was given, so nobody checked what the agent read. Look through its log yourself.")
-    write(folder / "state.json", state)
+    write(kept(folder), state)
     print(f"{state['verdict']}, {len(state['tries'])} tries, {state['looks']} looks, {state.get('tokens', '')}")
 
 
@@ -311,7 +340,7 @@ def report(args):
     run = WORK / args.name
     claim = claim_in(run) / "Claim.lean"
     for folder in rounds(run):
-        state = read(folder / "state.json")
+        state = read(kept(folder))
         print(f"## {folder.name}: {state['verdict']}, {len(state['tries'])} tries, {state['looks']} looks,"
               f" {state.get('minutes', '?')} minutes, tokens {state.get('tokens', 'not counted')}")  # fmt: skip
         if state["tries"]:

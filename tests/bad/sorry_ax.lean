@@ -1,4 +1,4 @@
 import Claim
-/- sorry -/
+/- the usual word -/
 theorem proof : Claim := by
   exact sorryAx _ false

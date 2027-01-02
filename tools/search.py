@@ -11,6 +11,8 @@ without an import.
     stops_at_largest = True    # a rule of the chip: results that get too large become its largest number, not
                                # infinity. May be left out
     error = 0.01           # how far off an answer may be, compared with the largest one. May be left out
+    each = True            # compare every number of the answer with itself instead. Without it, small ones beside a large
+                           # one may be lost
     sizes = {"n": 2048}    # the largest size to try. Without it, 4
     inputs = {"score": ("n",), "hidden": ("n", bool), "scale": ()}    # sizes, and bool or int if not a number
 
@@ -18,8 +20,9 @@ without an import.
     def before(score, hidden, scale): ...
     def after(score, hidden, scale): ...
 
-The right answer is `before` in 64 bits. `after` runs with the chip's numbers and rules. An error that
-rounding the inputs would cause too isn't blamed on it.
+The right answer is `before` in 64 bits. Where that isn't exact enough to know it, the input doesn't count, and the answer
+says how many there were. `after` runs with the chip's numbers and rules. An error that rounding the inputs would cause too
+isn't blamed on it.
 
 Some compilers keep more digits between steps, until they store a result. If that was measured on `chip`, both ways are tried, and
 one where the new version breaks is enough for "broken". The answer says if they differ.
@@ -196,6 +199,15 @@ def on(chip, code):
     return names
 
 
+class Shaky(Chip):
+    """64 bits where every result is moved by about one step. What changes with that isn't known well enough in 64 bits."""
+
+    @classmethod
+    def rounded(cls, x, step=None):
+        x = x.astype(np.float64)
+        return x if step is None else x * (1 + cls.random.choice([-1, 1], x.shape) * 2.0**-52)
+
+
 class Joined(ast.NodeTransformer):
     """Turns every sum(a * b) into one step that only rounds the finished sum, like a matrix multiply."""
 
@@ -266,12 +278,13 @@ def load(text, keeps=False):
     else:
         rules = {"zero_below": float(names.get("zero_below", 0)), "stops": bool(names.get("stops_at_largest", False))}
     chip = type("Real", (Chip,), {"kind": kind, **rules})
-    return Question(names, on(chip, code), exact, chip)
+    return Question(names, on(chip, code), exact, chip, on(Shaky, code))
 
 
 class Question:
-    def __init__(self, exact, real, exact_chip, chip):
-        self.exact, self.real, self.exact_chip, self.chip = exact, real, exact_chip, chip
+    def __init__(self, exact, real, exact_chip, chip, shaky):
+        self.exact, self.real, self.exact_chip, self.chip, self.shaky = exact, real, exact_chip, chip, shaky
+        self.each, self.unknown, self.tried = bool(exact.get("each", False)), 0, {}  # inputs without a known right answer, and sizes that counted
         self.bits, self.inputs, self.sizes = exact["bits"], exact["inputs"], exact.get("sizes", {})
         self.error = float(exact.get("error", ERROR[self.bits]))
 
@@ -279,12 +292,14 @@ class Question:
         """One random input. Mostly small, with few different numbers, so that ties and zeros happen."""
         sizes, found, large = {}, {}, random.random() < 0.05
         spread = random.choice([1, 10, 50])
+        shape_of_it = random.choice(["any", "never negative", "all the same", "all the same and not negative"], p=[0.6, 0.2, 0.1, 0.1])
         for name, shape in self.inputs.items():
             kind = shape[-1] if shape and shape[-1] in (bool, int) else float
             dims = []
             for s in (s for s in shape if s not in (bool, int)):
                 most = self.sizes.get(s, 4) if large else min(4, self.sizes.get(s, 4))
-                dims.append(s if isinstance(s, int) else sizes.setdefault(s, int(random.integers(1, most + 1))))
+                n = most if large and random.random() < 0.5 else int(random.integers(1, most + 1))
+                dims.append(s if isinstance(s, int) else sizes.setdefault(s, n))
             if kind is bool:
                 x = random.random(dims) < random.choice([0.2, 0.5, 0.8])
             elif kind is int:
@@ -299,11 +314,15 @@ class Question:
                     most = float(np.finfo(self.chip.kind).max)
                     x = np.full(dims, most * (1 - random.integers(0, 4) * float(np.finfo(self.chip.kind).eps) / 2))
                 x = np.asarray(x).astype(self.chip.kind)
+                if "same" in shape_of_it and x.size:
+                    x = np.full(dims, x.reshape(-1)[0])
+                if "negative" in shape_of_it:
+                    x = np.abs(x)
             found[name] = np.asarray(x)
         return found
 
     def calculate(self, names, what, given):
-        chip = self.chip if names is self.real else self.exact_chip
+        chip = self.chip if names is self.real else Shaky if names is self.shaky else self.exact_chip
         found = np.asarray(names[what](**{k: chip.make(v.copy()) for k, v in given.items()})).view(np.ndarray)
         with np.errstate(all="ignore"):
             return (found.astype(chip.kind) if found.dtype.kind == "f" else found).astype(float)  # the answer is always stored
@@ -321,9 +340,23 @@ class Question:
             raise ValueError(f"`before` gives a table of {right.shape} and `after` one of {after.shape}")
         if not (off := self.off(right, after, given)):
             return {}
+        if not self.known(right, after, given):
+            self.unknown += 1
+            return None
         now = self.calculate(self.real, "before", given)
         too = self.off(right, now, given) * 2 >= off  # about as wrong as before
         return {"right": right, "after": after, "before": now, "too": too, "off": off}
+
+    def known(self, right, after, given):
+        """Is 64 bits enough to know that `after` is wrong? Small mistakes in the last digit mustn't matter."""
+        Shaky.random, moved = np.random.default_rng(0), np.zeros(right.shape)
+        with np.errstate(all="ignore"):
+            for _ in range(4):
+                by = np.abs(self.calculate(self.shaky, "before", given) - right)
+                moved = np.fmax(moved, np.where(np.isfinite(right), np.nan_to_num(by, nan=np.inf), 0))
+            gap = np.abs(after - right)
+        wrong = ~((gap <= 0) | (np.isnan(right) & np.isnan(after)) | (right == after))
+        return bool(np.any(wrong & (moved == 0))) or bool(np.nanmax(np.where(wrong, gap, 0), initial=0) > 10 * moved.max(initial=0))
 
     def off(self, right, found, given):
         """How far off, compared with the largest answer, or 0 if that's fine."""
@@ -333,11 +366,13 @@ class Question:
         if not both.any():
             return 0
         size = max(np.abs(right[both]).max(), np.finfo(self.chip.kind).tiny)
+        if self.each:
+            size = np.maximum(np.abs(np.where(both, right, 0)), np.finfo(self.chip.kind).tiny)
         gap = np.where(both, np.abs(np.where(both, right, 0) - np.where(both, found, 0)), 0)
-        if gap.max() <= self.error * size:
+        if np.all(gap <= self.error * size):
             return 0
         moved = self.moved(right, given)
-        return float(gap.max() / size) if np.any(gap > self.error * size + 10 * moved) else 0
+        return float(np.max(gap / size)) if np.any(gap > self.error * size + 10 * moved) else 0
 
     def moved(self, right, given):
         """How much the right answer moves if the inputs are rounded a little differently. Few numbers are
@@ -396,11 +431,12 @@ def example(q, given):
 
 def search(text, seconds=30, tries=3000, keeps=False):
     q, random, tried = load(text, keeps), np.random.default_rng(0), 0
-    large = LARGE[q.bits]
+    large, about_0 = LARGE[q.bits], np.finfo(q.chip.kind)
+    least = [float(about_0.tiny), float(about_0.tiny) / 8, -float(about_0.tiny) / 8, float(about_0.smallest_subnormal)]
     special = {
         "ordinary numbers": [],
-        "infinity or NaN": [np.inf, -np.inf, np.nan],
-        "very large or tiny numbers": [large, -large, large**0.5, 1 / large, -1 / large],
+        "infinity, NaN or -0": [np.inf, -np.inf, np.nan, -0.0],
+        "very large or tiny numbers": [large, -large, large**0.5, 1 / large, -1 / large, *least],
     }
     if q.chip.zero is not None:
         rules = [f"{q.bits}-bit numbers as measured on {q.chip.name}"]
@@ -414,7 +450,7 @@ def search(text, seconds=30, tries=3000, keeps=False):
     else:
         rules = [f"{q.bits}-bit numbers"] + ([f"results below {q.chip.zero_below:g} become 0"] if q.chip.zero_below else [])
         rules += [f"results that get too large become {np.finfo(q.chip.kind).max:.6g}"] if q.chip.stops else []
-    about = {"rules": rules, "error allowed": q.error}
+    about = {"rules": rules, "error allowed": q.error} | ({"each": True} if q.each else {})
     more = [said for words, said in q.chip.notes if all(x in text for x in words)]
     if q.chip.wider:
         more.append("where the compiler cuts the program into kernels. If it cuts the new version in another place, a result may be rounded "
@@ -429,6 +465,11 @@ def search(text, seconds=30, tries=3000, keeps=False):
             given = q.draw(random, numbers)
             found = q.look(given)
             tried += found is not None
+            if found is not None:
+                for name, x in given.items():
+                    for size, n in zip((s for s in q.inputs[name] if s not in (bool, int)), x.shape):
+                        if isinstance(size, str):
+                            q.tried[size] = max(n, q.tried.get(size, 0))
             if found:  # best is an example where the old version was right, then a small one
                 rank = found["too"], i, sum(x.size for x in given.values())
                 if best is None or rank < best[0]:
@@ -444,8 +485,10 @@ def search(text, seconds=30, tries=3000, keeps=False):
                 "input": {k: show(v) for k, v in given.items()}, "right": show(found["right"]),
                 "after": show(found["after"]), "before": show(found["before"]), "off by": found["off"],
                 "example": example(q, given)} | about  # fmt: skip
-    if not tried:
+    if not tried and not q.unknown:
         return {"verdict": "error", "problem": "`applies` said no to every input we tried"}
+    about |= {"largest sizes tried": q.tried} if q.tried else {}
+    about |= {"no known right answer": q.unknown} if q.unknown else {}
     return {"verdict": "nothing found", "inputs": tried} | about
 
 
@@ -522,12 +565,16 @@ def differs(x):
 def in_words(x):
     if x["verdict"] == "error":
         return f"The question doesn't work yet. {x['problem']}"
-    rules = f"Rules used: {', '.join(x['rules'])}. An answer may be off by {x['error allowed']:g} of the largest one."
+    rules = f"Rules used: {', '.join(x['rules'])}. An answer may be off by {x['error allowed']:g} of {'itself' if x.get('each') else 'the largest one'}."
     if other := differs(x):
         rules += "\n" + other
     if "not covered" in x:
         rules += f"\nNot covered: {x['not covered']}."
     if x["verdict"] == "nothing found":
+        if sizes := x.get("largest sizes tried"):
+            rules += f"\nLargest sizes tried: {', '.join(f'{k} = {n}' for k, n in sizes.items())}."
+        if more := x.get("no known right answer"):
+            rules += f"\nOn {more} more inputs the new version gave something else, but 64 bits aren't enough to know the right answer."
         return f"NOTHING FOUND in {x['inputs']} inputs. That's no proof.\n{rules}"
     first = "BROKEN" if x["verdict"] == "broken" else "WRONG, BUT NO WORSE THAN BEFORE"
     lines = [f"{first}, with {x['with']}:", *(f"  {k} = {v}" for k, v in x["input"].items())]

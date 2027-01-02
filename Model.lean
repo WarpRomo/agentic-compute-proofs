@@ -9,6 +9,8 @@ import Model.Pieces
 import Model.Reference
 import Model.RoundedKernels
 import Model.Rounding
+import Model.SignedKernel
+import Model.Single
 import Model.SkipBlocks
 import Model.SmallChanges
 import Model.Softmax

@@ -88,7 +88,7 @@ def main():
     parser.add_argument("--parts", nargs="*", default=[])
     options = parser.parse_args()
     claim = (HOME / "claims" / options.claim / "Claim.lean").read_text(encoding="utf-8")
-    needed = loop.models(claim)
+    needed = loop.check.models(claim)
     texts = "\n".join((HOME / (m.replace(".", "/") + ".lean")).read_text(encoding="utf-8") for m in needed)
     types = read_types(texts)
     functions = read_functions(texts, types)

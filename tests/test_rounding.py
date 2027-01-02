@@ -47,6 +47,21 @@ def test_questions():
         assert not found["facts"]
 
 
+def test_row_length():
+    """2,049 isn't a 16-bit number, so dividing by it isn't the calculation that the proof is about."""
+    text = (HERE / "rounding" / "row_size_scaled.py").read_text(encoding="utf-8")
+    found = ask(text.replace("128", "2049"))
+    assert found["verdict"] == "error" and "2049" in str(found), found
+
+
+def test_tiny_inputs_taken_as_0():
+    """Intel's NPU takes inputs below 2^-14 as 0 when it divides. So x / 2^-10 can be 0 where 0.03 is right."""
+    text = "bits = 16\nchip = 'intel-npu'\nloops = {'n': 1}\ninputs = {'x': (0, 2**-14.5, 'n')}\ndef kernel(x): return x / 2**-10\n"
+    found = ask(text.replace("2**-14.5", str(2**-15)))
+    assert found["verdict"] == "proved" and found["limit"] >= 2**-15 / 2**-10, found
+    assert ask(text.replace("x / 2**-10", "row_size(x, 'n', 2**-8)"))["verdict"] == "error"
+
+
 # the same softmax, as different people may write it: each needs a fact that the ranges don't show
 WAYS = [
     "w = exp(s - top(s, 'key'))\n    return total(w * v, 'key') / total(w, 'key')",
@@ -136,6 +151,8 @@ if __name__ == "__main__":
     test_questions()
     test_averages()
     test_refusals()
+    test_row_length()
+    test_tiny_inputs_taken_as_0()
     many, closest = test_random_kernels()
     print(f"rounding.py: the rules fit, the answers are right, and {many} random kernels stay within their limits.")
     print(f"The closest one reached {closest:.0%} of its limit.")

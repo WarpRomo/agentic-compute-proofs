@@ -136,7 +136,7 @@ def under(step):
 def same(a, b):
     """Surely the same exact value."""
     a, b = under(a), under(b)
-    plain = lambda step: [x for x in step.text.split() if x not in ("chip", "adding", "forExp", "unrounded")]
+    plain = lambda step: [x for x in step.text.split() if x not in ("chip", "adding", "forExp", "unrounded", "taken")]
     return a is b or plain(a) == plain(b) and len(a.parts) == len(b.parts) and all(map(same, a.parts, b.parts))
 
 
@@ -208,6 +208,8 @@ class Question:
         self.plain = Rule(bits, zero, worst if "chip" in space else None, name="chip", stops=stops)
         self.adding = Rule(sums, zero if sums == bits else 0, name="adding", stops=stops)
         self.for_exp = Rule(bits, zero, space.get("exp_error"), name="forExp", stops=stops)
+        self.taken = Rule(bits, zero, name="taken", stops=stops)  # a tiny input that a step takes as 0. Nothing else is rounded there
+        self.taken.part, self.takes_as_0 = Fraction(0), found["zero inputs"] if "chip" in space else set()
         self.looking = True  # for averages and the like
         self.axes, self.facts, self.exact = list(self.loops), [], set(space.get("exact", ()))  # loops that always have all steps
         self.ranges = space["inputs"]
@@ -230,13 +232,19 @@ class Question:
         store = lambda given, chip, a: rule.store(a) if chip else a
         return Step(self, f"round {rule.name} {{0}}", store, a, says=says or a.says)
 
+    def as_taken(self, name, a):
+        """This input as the step sees it: some chips take tiny inputs as 0, in some steps."""
+        name = {"div": "divide", "sub": "subtract", "mul": "multiply", "square": "multiply"}.get(name, name)
+        large = a.word == "const" and abs(a.run(None, False)) >= self.taken.zero_below
+        return a if name not in self.takes_as_0 or large else self.rounded(self.taken, a)
+
     def one(self, name, rule, a, work, says=None):
-        a = self.step(a)
+        a = self.as_taken(name, self.step(a))
         run = lambda given, chip, a: rule.store(work(a)) if chip else work(a)
         return Step(self, f"{name} {rule.name} {{0}}", run, a, says=says or f"{name}({a.says})")
 
     def two(self, name, a, b, work, sign):
-        rule, a, b = self.plain, self.step(a), self.step(b)
+        rule, a, b = self.plain, self.as_taken(name, self.step(a)), self.as_taken(name, self.step(b))
         run = lambda given, chip, a, b: rule.store(work(a, b)) if chip else work(a, b)
         return Step(self, f"{name} {rule.name} {{0}} {{1}}", run, a, b, says=f"({a.says} {sign} {b.says})")
 
@@ -309,8 +317,12 @@ class Question:
         return step
 
     def row_size(self, x, loop, least):
+        if self.takes_as_0 & {"divide", "sqrt", "multiply"}:
+            raise TypeError("the proof about row_size isn't for a chip that takes tiny inputs as 0. Write the steps out instead")
         if self.plain.store(least) != least or least <= 0:
             raise TypeError("least has to be a number that the chip stores exactly, like 2**-8")
+        if self.plain.store(float(self.loops[loop])) != self.loops[loop]:
+            raise TypeError(f"this kernel divides by {self.loops[loop]}, which the chip can't store exactly")
         x, n, at, number = self.afresh(x), self.loops[loop], self.axes.index(loop), lean(least)
         self.exact.add(loop)
         self.looking = False
@@ -541,7 +553,7 @@ def rule_files(names=("rounding", "ranges", "average_facts", "row_size_facts")):
 
 def in_lean(q):
     """(the kernel as Lean definitions, a name for each step, a line that prints the limits of each)"""
-    lines = [f"def {r.name} : Rule := {r.lean()}" for r in (q.plain, q.adding, q.for_exp)]
+    lines = [f"def {r.name} : Rule := {r.lean()}" for r in (q.plain, q.adding, q.for_exp, *([q.taken] if q.takes_as_0 else []))]
     steps = q.steps()
     names = {id(s): f"s{i}" for i, s in enumerate(steps)}
     lines += [f"def {names[id(s)]} : Program := {s.text.format(*(names[id(p)] for p in s.parts))}" for s in steps]

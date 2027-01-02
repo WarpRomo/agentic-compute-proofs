@@ -74,7 +74,7 @@ With PyTorch 2.16, also for 16-bit numbers:
 - **The search tries both ways for such a chip,** since the compiler decides where it stores a result: once rounding after every step, and
   once keeping digits until a matrix multiply or the end. If the new version breaks either way, the answer is "broken", and it says
   which way that was.
-- **The simulation fits.** We ran 13 small programs with ordinary and with large numbers, and compared 26 tables of 1,024 numbers with
+- **The simulation fits.** [We ran](../evidence/torch_same.py) 13 small programs with ordinary and with large numbers, and compared 26 tables of 1,024 numbers with
   what PyTorch gave, and as many with `torch.compile`. Every number was at most two 16-bit steps away, with infinity and NaN in the same places.
 - **The Intel GPU is more exact here than through OpenVINO,** where a matrix multiply rounds on the way and a written-out softmax was up to
   0.3% off.

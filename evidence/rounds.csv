@@ -1,0 +1,45 @@
+claim,answer,tries,looks,minutes,new tokens read,tokens read again,tokens written,different calls outside its folder
+any_reference,proved,1,0,2.9,54838,200004,2999,0
+average_facts,proved,1,5,4.4,43091,225369,18947,2
+divide_at_the_end,proved,1,3,3.3,29857,101061,12249,0
+loop_order,proved,1,1,3.1,25713,233253,2445,0
+masked_blocks,proved,1,2,2.2,31040,298359,7053,0
+masked_blocks,proved,1,2,2.2,30348,356803,6595,0
+ranges,proved,1,5,9.8,43900,379746,17514,4
+rounding,proved,1,4,5.1,56283,275258,27014,0
+rounding,proved,1,4,5.1,62081,340859,30959,1
+row_size_facts,proved,1,1,1.4,20728,97937,4782,0
+row_size_facts (an earlier wording),broken,1,1,1.7,17539,79216,2427,0
+row_size_facts (an earlier wording),proved,1,3,2.5,22119,134408,5390,0
+running_skip,proved,1,0,4.7,35626,433285,6546,1
+shared_heads,proved,1,2,3.1,58988,314248,4868,0
+shared_heads (an earlier wording),proved,1,0,1.8,25459,232022,3405,0
+shared_heads_swap,proved,1,0,3.1,56952,255530,3353,0
+skip_blocks,proved,1,3,3.5,45917,533477,10502,0
+skip_blocks,proved,1,2,3.6,40051,321631,9359,1
+skip_blocks,proved,1,2,4.0,39965,447480,9439,0
+skip_blocks,proved,1,4,4.8,47731,542813,10267,0
+skip_blocks,proved,1,4,5.3,52226,563017,11608,1
+skip_blocks,proved,1,3,5.8,44634,531241,10290,1
+skip_masked,proved,1,0,1.2,56669,203781,2672,0
+skip_masked_asked,proved,1,3,3.8,19334,109109,4658,1
+skip_masked_max,proved,1,0,2.8,25776,233657,2274,0
+skip_masked_max_right,broken,1,1,1.4,25187,232794,1804,0
+skip_masked_unchecked,broken,1,0,2.1,55608,202811,1791,0
+small_changes,proved,1,1,14.0,62922,625198,5912,2
+softmax_of_half_squared,proved,2,6,5.2,39223,299491,18984,0
+tiny_weights,broken,1,2,2.0,21216,93923,6900,2
+kept back,not settled,0,1,1.7,21978,49652,3217,0
+kept back,proved,1,0,1.9,22817,68057,4307,0
+kept back,proved,1,2,2.0,19432,97363,6850,1
+kept back,proved,1,0,2.0,15075,52097,2928,0
+kept back,proved,1,1,2.8,54315,252815,2551,0
+kept back,broken,1,0,2.8,23060,229096,1793,0
+kept back,proved,1,2,2.8,40804,386843,13665,2
+kept back,proved,1,2,2.8,31579,299537,6094,0
+kept back,proved,1,1,2.9,53993,252042,2329,0
+kept back,broken,1,3,7.0,33143,276796,7448,1
+kept back,proved,1,3,7.0,65449,551803,20311,2
+kept back,proved,1,4,10.1,51494,421336,22961,5
+kept back,proved,1,7,12.2,132448,1350323,80364,0
+kept back,proved,1,3,14.1,92246,1063855,58208,2

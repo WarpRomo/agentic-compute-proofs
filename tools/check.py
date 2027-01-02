@@ -15,7 +15,8 @@ mean that the claim is the right one, or that somebody's code is correct. A pers
 claim, and compare it with the code.
 
 This stops mistakes and shortcuts. It isn't a sandbox: a Lean file can run code while it is checked.
-Words that do that are refused, but run agents' files where they can do no harm.
+Words that do that are refused anywhere in the file, also in comments and texts, so that nothing can hide there.
+Still, run agents' files where they can do no harm. Someone who can change this program can make it say anything.
 """
 
 import argparse
@@ -55,7 +56,9 @@ local_settings()
 # native_decide is one of them: it would add Lean's compiler to what has to be trusted.
 RUNS_CODE = r"""\b(run_cmd|run_elab|run_meta|run_tac|by_elab|elab|elab_rules|macro|macro_rules|syntax|
     notation|infix[lr]?|prefix|postfix|unsafe|extern|implemented_by|initialize|builtin_initialize|
-    csimp|native_decide|debug\.\w+|IO)\b|\#eval\b"""
+    csimp|native_decide|debug\.\w+|IO|d?simproc(_decl)?|meta|Meta|MetaM|CoreM|TacticM|include_str|dbg_trace|polyrith)\b|
+    \#eval\b|\+\s*native\b|\bLean\.\w+|\bopen\b[^\n]*\bLean\b|
+    @\[[^\]]*\b(\w*elab\w*|tactic|init|export|norm_num|positivity|delab\w*|aesop)\b"""
 UNFINISHED = r"\b(axiom|sorry|admit)\b|\#\w+"
 SOLUTIONS = "ComputeProofs"  # finished proofs. Agents only get them when they are given on purpose
 
@@ -218,10 +221,9 @@ def plain(text):
 
 def refused(text, finished=True, library=False):
     """Why we don't even give this text to Lean, or None."""
-    text = plain(text)
-    words = f"{RUNS_CODE}|{UNFINISHED}" if finished else RUNS_CODE
+    words = f"{RUNS_CODE}|{UNFINISHED}" if finished else RUNS_CODE  # in all of the text: whoever reads comments differently than Lean can be fooled
     if found := re.search(words, text, re.VERBOSE):
-        return f"these files may not use `{found.group()}`"
+        return f"these files may not use `{found.group()}`, not even in a comment"
     allowed = {"Claim", "Model", "Mathlib"} | ({SOLUTIONS} if library else set())
     for name in re.findall(r"\bimport\s+(?:all\s+)?(\S+)", text):
         if name.split(".")[0] not in allowed:
@@ -231,19 +233,42 @@ def refused(text, finished=True, library=False):
     return None
 
 
+def models(text, found=()):
+    """The Model files a Lean file needs, and those they need, each after the ones it needs."""
+    found = list(found)
+    for name in re.findall(r"^import (Model(?:\.\w+)?)\s*$", text, re.MULTILINE):
+        if name not in found:
+            inside = (HOME / (name.replace(".", "/") + ".lean")).read_text(encoding="utf-8")
+            found = [*models(inside, found), name]
+    return found
+
+
+def fingerprint(*files):
+    """Changes if any of these files does."""
+    return hashlib.sha256(b"".join(hashlib.sha256(Path(x).read_bytes()).digest() for x in files)).hexdigest()
+
+
+def trusted_files():
+    """What a verdict rests on besides Lean and Mathlib."""
+    built = HOME / ".lake/build/lib/lean"
+    return [Path(__file__), HOME / "tools/Check.lean", HOME / "Model.lean", *sorted((HOME / "Model").glob("*.lean")), *sorted(built.glob("Model/*.olean"))]
+
+
 def compile_files(folder, names, seconds, lean, path):
     """Lean's complaint about the first file it doesn't accept, or None, and what else it said."""
-    env, said = {"LEAN_PATH": path + os.pathsep + str(folder)}, ""
+    env, said = {"LEAN_PATH": str(folder) + os.pathsep + path}, ""
     for name in names:
-        words = str(lean / "lean"), f"{name}.lean", "-o", f"{name}.olean"
+        file = name.replace(".", "/")
+        words = str(lean / "lean"), f"{file}.lean", "-o", f"{file}.olean"
         worked, said = run(*words, folder=folder, seconds=seconds, **env)
         if not worked:
             return f"Lean doesn't accept {name}.lean:\n{said.strip()}", ""
     return None, said
 
 
-def check_answer(claim, answer, seconds=300, library=False):
-    """{"verdict": "proved", "broken" or "not settled", "problem": ..., "axioms": [...]}"""
+def check_answer(claim, answer, seconds=300, library=False, fresh=False):
+    """{"verdict": "proved", "broken" or "not settled", "problem": ..., "axioms": [...]}
+    With `fresh`, the definitions are compiled again from their text, so that a changed compiled file can't matter."""
 
     def no(problem):
         return {"verdict": "not settled", "problem": problem, "axioms": []}
@@ -258,23 +283,33 @@ def check_answer(claim, answer, seconds=300, library=False):
         with tempfile.TemporaryDirectory() as folder:
             folder, (lean, path) = Path(folder), lean_home()
             shutil.copy(claim, folder / "Claim.lean")
-            shutil.copy(answer, folder / "Proof.lean")
-            problem, _ = compile_files(folder, ["Claim"], seconds, lean, path)
+            (folder / "Proof.lean").write_text(text, encoding="utf-8")  # the text we looked through
+            trusted = trusted_files()
+            as_it_was = fingerprint(*trusted)
+            needed = models(Path(claim).read_text(encoding="utf-8") + "\n" + text) if fresh else []
+            for name in needed:
+                copy = folder / (name.replace(".", "/") + ".lean")
+                copy.parent.mkdir(exist_ok=True)
+                shutil.copy(HOME / copy.relative_to(folder), copy)
+            problem, _ = compile_files(folder, [*needed, "Claim"], seconds, lean, path)
             if problem:
                 raise SystemExit(f"The claim itself is wrong, which isn't the answer's fault. {problem}")
-            before = hashlib.sha256((folder / "Claim.olean").read_bytes()).digest()
+            compiled = [folder / (name.replace(".", "/") + ".olean") for name in (*needed, "Claim")]
+            before = fingerprint(*compiled)
             problem, _ = compile_files(folder, ["Proof"], seconds, lean, path)
             if problem:
                 return no(problem)
-            if hashlib.sha256((folder / "Claim.olean").read_bytes()).digest() != before:
+            if fingerprint(*compiled) != before:
                 return no("the claim changed while the proof was checked")
-            env = {"LEAN_PATH": path + os.pathsep + str(folder)}
+            env = {"LEAN_PATH": str(folder) + os.pathsep + path}
             (found,) = inspect("Proof", theorem, **env)
             if problem := wrong(found):
                 return no(problem)
             worked, said = run(str(lean / "leanchecker"), "Claim", "Proof", folder=folder, **env)
             if not worked:
                 return no(f"Lean's separate checker disagrees:\n{said.strip()}")
+            if trusted_files() != trusted or fingerprint(*trusted) != as_it_was:
+                raise SystemExit("The checker or the definitions changed while the proof was checked. Nothing it says counts.")
         return {"verdict": "broken" if says_no else "proved", "problem": None, "axioms": found["axioms"]}
 
     return in_turn(work)
@@ -350,7 +385,7 @@ def main():
     if len(options.files) != 2:
         parser.error("give a claim and an answer")
     claim, answer = options.files
-    result = check_answer(claim, answer, options.seconds)
+    result = check_answer(claim, answer, options.seconds, fresh=True)
     if options.json:
         print(json.dumps(result | about(claim), ensure_ascii=False, indent=1))
     else:

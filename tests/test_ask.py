@@ -41,6 +41,16 @@ def test_ask():
         said = loop("answer", "same")
         assert "PROVED" in said and "NOTHING FOUND" in said and "def before" in said, said
 
+        # what is written down doesn't count, only a proof that holds: here someone took it away afterwards
+        (own / "Proof.lean").write_text("import Claim\ntheorem proof : Claim := by\n  trivial\n", encoding="utf-8")
+        (own / "state.json").write_text('{"verdict": "proved", "tries": [], "closed": false}', encoding="utf-8")
+        said = loop("answer", "same")
+        assert "CAREFUL" in said and "NOT SETTLED" in said, said
+        claim = folder / "same/claim/Claim.lean"
+        claim.write_text("import Model.Asked\ndef Claim : Prop := True\n", encoding="utf-8")
+        said = loop("answer", "same")
+        assert "isn't the claim" in said and "PROVED" not in said, said
+
         question.write_text(QUESTION.format("max(x) * 2 + a"), encoding="utf-8")
         said = loop("ask", question, "--name", "broken")
         assert "BROKEN" in said and not (folder / "broken").exists(), said
@@ -51,4 +61,4 @@ def test_ask():
 
 if __name__ == "__main__":
     test_ask()
-    print("A question becomes a claim, an easier claim isn't accepted, and the answer has both parts.")
+    print("A question becomes a claim, an easier claim isn't accepted, the answer has both parts, and a changed note, proof or claim is noticed.")

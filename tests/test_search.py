@@ -79,6 +79,29 @@ def test_sums_of_products():
         assert q.calculate(q.real, "after", given) == right, question
 
 
+MISSED = {  # wrong rewrites that an earlier version of the search didn't notice, found by a reviewer
+    "a quotient as times 1/y, 16 bits": ("bits = 16\ninputs = {'x': (), 'y': ()}\n", "x, y", "x / y", "x * (1 / y)"),
+    "a quotient as times 1/y, 32 bits": ("bits = 32\ninputs = {'x': (), 'y': ()}\n", "x, y", "x / y", "x * (1 / y)"),
+    "-0 under a 1": ("bits = 32\ninputs = {'x': ()}\n", "x", "1 / (x + 0.0)", "1 / x"),
+    "a long sum in 16 bits": ("bits = 16\nsizes = {'n': 4096}\ninputs = {'x': ('n',)}\ndef applies(x): return all(x >= 0)\n", "x",
+                              "sum(x)", "cumsum(x)[-1]"),
+    "small numbers left out": ("bits = 32\neach = True\ninputs = {'x': ('n',)}\n", "x", "x * 1", "where(abs(x) < 0.009, 0, x)"),
+}
+
+
+def test_no_longer_missed():
+    for name, (about, names, before, after) in MISSED.items():
+        found = ask(f"{about}def before({names}): return {before}\ndef after({names}): return {after}\n")
+        assert found["verdict"] == "broken", (name, found)
+
+
+def test_right_answer_unknown():
+    """The new version is the better one here, and 64 bits aren't enough for the old one."""
+    found = ask("bits = 32\ninputs = {'x': ()}\ndef applies(x): return x >= 1e9 and isfinite(x)\n"
+                "def before(x): return sqrt(x + 1) - sqrt(x)\ndef after(x): return 1 / (sqrt(x + 1) + sqrt(x))\n")
+    assert found["verdict"] == "nothing found" and found["no known right answer"], found
+
+
 def test_example():
     """A program can read the example: plain JSON, every number in full, and infinity as a word."""
     found = ask(PLAIN + "def after(x): return x * 60000 / 60000")
@@ -102,6 +125,8 @@ if __name__ == "__main__":
     test_16_bits()
     test_stops_at_largest()
     test_sums_of_products()
+    test_no_longer_missed()
+    test_right_answer_unknown()
     test_example()
     test_refused()
     test_never_ends()

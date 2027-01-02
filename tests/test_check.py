@@ -13,6 +13,10 @@ WHY = {  # a few words that must be in the answer
     "claim_swapped": "doesn't state exactly Claim",
     "wrong_proof": "Lean doesn't accept",
     "sorry_ax": "rests on sorryAx",
+    "hidden_by_quotes": "may not use `run_cmd`",
+    "hidden_in_a_text": "may not use `run_tac`",
+    "simproc": "may not use `simproc`",
+    "own_tactic": "may not use",
 }
 
 

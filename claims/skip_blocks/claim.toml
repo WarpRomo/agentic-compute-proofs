@@ -5,6 +5,7 @@ assumes = [
     "Before the exp, a score is only converted, multiplied with something positive, or added to. After it, the weight is only converted or multiplied.",
     "One thread adds its keys one after the other, and the maximum keeps its running value on the left.",
     "Working out positions doesn't overflow.",
+    "The chip follows the rules in Model/Masked.lean. Exact numbers do. For rounded ones that has to be tested. A multiply and add in one step can break one: a running total can become -0.",
 ]
 not_covered = "How threads or lanes put their partial results together, tinygrad's simplifying of the formula, and the Python code itself."
 from = "agentic-attention, passes/skip_masked.py"
