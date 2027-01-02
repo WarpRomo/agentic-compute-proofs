@@ -146,6 +146,7 @@ python tests/test_chip.py      # the test programs find the rules of made-up chi
 python tests/test_attacks.py   # each proved claim has a real input, and is false for a wrong version of the program
 python tests/test_find.py      # which idea wins, what an agent can't do, and two answers that the plain search has to find
 python tests/test_speed.py     # JAX calculates what the questions say. Needs JAX
+python tests/test_rewrite.py   # a proved rule goes into JAX programs where it fits, near misses stay, and answers don't change. Needs JAX
 python tests/test_ways_around.py # 56 questions where the two versions differ in a hidden way are refused
 python tests/test_steps.py     # every step on the short list means the same in Lean, in our Python and in NumPy
 python tests/test_random.py    # so do random questions made of these steps. --kind int8 for whole numbers, --seed for others

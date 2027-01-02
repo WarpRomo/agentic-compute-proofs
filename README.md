@@ -27,6 +27,8 @@ flowchart TB
   [Example](tests/questions/skip_masked_unchecked.py)
 - **Have an agent prove that a rewrite is always right.** You write the old and the new version as two small Python functions.
   [How to ask](AGENTS.md#get-a-proof)
+- **Put a proved rewrite into a JAX program.** [One command](tools/rewrite.py) finds the places where it fits, also inside loops over layers, and swaps the code.
+  The rewrite's conditions are checked while the program runs. If they don't hold, the old code runs. [Example](tests/rewrite/attention_layers.py)
 - **Get a proved limit on rounding errors** in a small kernel. [Results](#results)
 - **Measure how your chip rounds,** and use that in a question. [Done](chips/) for an Intel NPU, GPU and CPU, and for an NVIDIA GPU.
 - **Check what a real compiler pass did** against proved rules. [Done](bridge/check.py) for three passes, on programs compiled for NVIDIA and Intel GPUs. They didn't run on one for this.

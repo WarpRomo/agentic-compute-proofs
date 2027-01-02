@@ -67,6 +67,23 @@ Only [a short list of steps](tools/steps.py) can become a claim, and each of the
 Don't write or change the claim yourself to make it easier to prove. If the translation doesn't know something in your question, `ask`
 says what. Then a person has to write the claim, or read yours before anyone relies on it. [More about asking and answers](loop/)
 
+## Use a proved rewrite in a JAX program
+
+This needs JAX. The rewrite is a question file whose claim is proved in [claims/](claims/). An example, with what it prints:
+
+```
+python tools/rewrite.py tests/rewrite/attention_layers.py tests/questions/divide_at_the_end.py
+
+CHANGED: 1 place
+  divide_at_the_end (proved in claims/divide_at_the_end), n = 512, 64 times, inside a scan
+For the example inputs, the two programs are at most 0.0015 of the largest number apart.
+```
+
+- In your own code: `faster = jax.jit(rewrite.use(program, [rewrite.Rule(Path("RULE.py"))]))`.
+- It only changes a place that does exactly what `before` does. For places that are close, it says what differs.
+- A rewrite isn't always faster. `--time` measures both programs.
+- The proof is about math without rounding. So compare the answers in your number format too.
+
 ## Change this repo
 
 - Files in `claims/` are records. Don't edit a `Claim.lean` or `Proof.lean` there.

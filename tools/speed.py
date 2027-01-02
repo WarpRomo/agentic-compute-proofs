@@ -105,8 +105,8 @@ class Loops(ast.NodeTransformer):
         return ast.Call(ast.Name("where", ast.Load()), [x.test, x.body, x.orelse], [])
 
 
-def functions(text, kind):
-    """The question's two versions, calculating with JAX."""
+def functions(text, kind, *also):
+    """The question's two versions, calculating with JAX. With "applies", that one too."""
     import jax
     import jax.numpy as jnp
     import search
@@ -135,7 +135,7 @@ def functions(text, kind):
     for make in ("zeros", "ones"):
         names[make] = functools.partial(getattr(jnp, make), dtype=kind)
     exec(search.compiled(Loops().visit(search.read(text))), names)  # noqa: S102
-    return jax.jit(names["before"]), jax.jit(names["after"])
+    return tuple(jax.jit(names[x]) for x in ("before", "after", *also))
 
 
 def example(q, sizes, random, tries=60):
