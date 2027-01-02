@@ -1,0 +1,31 @@
+Intel(R) AI Boost, OpenVINO 2026.5.1-23908-ab249a03430-releases/2026/5.1
+16 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.976792568495174, "apart": 0.5610580189049047, "factor": [0.9977407932159088, 1.0024356902013105], "limit": 0.05637268853008957}, exceptions 0
+64 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9781894367583456, "apart": 0.5716491449187943, "factor": [0.997626976698917, 1.0056502927312934], "limit": 0.05637268853008957}, exceptions 0
+128 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.979262291634883, "apart": 0.5836817816544574, "factor": [0.9969797983250932, 1.007625926772493], "limit": 0.05637268853008957}, exceptions 0
+256 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9795561528819479, "apart": 0.5847895269879693, "factor": [0.9954553995502574, 1.015324717463826], "limit": 0.05678054076740032}, exceptions 0
+512 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9795561528819479, "apart": 0.5847895269879693, "factor": [0.9954553995502574, 1.030401133966804], "limit": 0.05678054076740032}, exceptions 0
+768 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9813695597723848, "apart": 0.5847895269879693, "factor": [0.9942441714605156, 1.0458138001420363], "limit": 0.08469322243162977}, exceptions 0
+1000 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9813695597723848, "apart": 0.5847895269879693, "factor": [0.9942441714605156, 1.0599128840077672], "limit": 0.16147726365942486}, exceptions 6
+1024 keys, 256 rows: worst so far as a part of what is assumed: {"zero": 0.9813695597723848, "apart": 0.5894061925244992, "factor": [0.9908906307886636, 1.060794339517528], "limit": 0.16147726365942486}, exceptions 12
+1024 keys, 8192 rows: worst so far as a part of what is assumed: {"zero": 0.9839575607667084, "apart": 0.5943665296270995, "factor": [0.9868473937460907, 1.0616605085515372], "limit": 0.16147726365942486}, exceptions 76
+softmax: 1000 keys, seed 101, row 67
+softmax: 1000 keys, seed 101, row 85
+softmax: 1000 keys, seed 103, row 31
+softmax: 1000 keys, seed 104, row 49
+softmax: 1000 keys, seed 104, row 94
+softmax: 1000 keys, seed 105, row 166
+softmax: 1024 keys, seed 101, row 112
+softmax: 1024 keys, seed 102, row 255
+softmax: 1024 keys, seed 103, row 4
+softmax: 1024 keys, seed 103, row 121
+softmax: 1024 keys, seed 103, row 247
+softmax: 1024 keys, seed 104, row 175
+softmax: 1024 keys, seed 101, row 31
+softmax: 1024 keys, seed 101, row 274
+softmax: 1024 keys, seed 101, row 301
+softmax: 1024 keys, seed 101, row 355
+softmax: 1024 keys, seed 101, row 579
+softmax: 1024 keys, seed 101, row 607
+softmax: 1024 keys, seed 101, row 634
+softmax: 1024 keys, seed 101, row 751
+18432 rows, 76 exceptions. Largest error of the formula: 0.40% of the largest value, limit 2.5%

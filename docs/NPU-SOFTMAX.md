@@ -2,6 +2,8 @@
 
 **Written on January 1, 2027, before the test and the proof.** Later changes get a date and a reason.
 
+**The first test failed,** so nothing below is a limit for this chip yet. [What happened](#the-first-test-failed)
+
 ## The question
 
 [softmax_trips](https://github.com/WarpRomo/agentic-attention/blob/844cf1c/passes/softmax_trips.py) of agentic-attention calculates softmax
@@ -49,3 +51,14 @@ call the same test a success.
 - Measuring can show that the description is wrong, but not that it always holds.
 - The test builds the formula by hand in OpenVINO. It doesn't run the pass's own code.
 - It is for one NPU and one version of OpenVINO, and not for values above 14, where the program takes another way.
+
+## The first test failed
+
+Added on January 1, 2027, after [the one run](../evidence/npu_softmax_first_test.txt).
+
+- **What broke:** rule 2. In 76 of 18,432 rows, all with 1,000 or 1,024 keys, the shared factor was up to 1.062. We had said at most 1.05.
+- **What held:** the other parts of the description had no exception. A weight became 0 only up to 98% of the allowed size, and apart from the
+  shared factor the others used 59% of what was allowed. The whole formula was at most 0.40% of the largest value off.
+- **What it means:** as we said before, one exception is enough. There's no limit for this chip from this test.
+- **Why:** we chose 1.05 without thinking it through. The chip seems to give the lost weights to the others. With 1,024 keys, each losing at
+  most 1/16000, that's up to 6.4% of everything. So the others can grow by a factor of 1 / (1 - 0.064) = 1.07.
