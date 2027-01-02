@@ -9,6 +9,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
+import whole  # noqa: E402
 from search import ask, joined, load, search  # noqa: E402
 
 SETTLED = {  # what Lean said about the claim with the same name
@@ -48,7 +49,9 @@ def test_16_bits():
         assert found["verdict"] == verdict, (name, found)
 
 
-WHOLE = {  # worked out by hand
+WHOLE = {
+    "cast_there_and_back": "nothing found", "cast_too_narrow": "broken", "cast_high_half": "nothing found", "add_in_fewer_bits": "broken",  # worked out by hand
+    "everything_unlimited": "nothing found",
     "avg_or_form": "broken",  # a + b wraps around, and the new version is the better one
     "cancel_times_2": "broken",
     "cancel_if_it_fits": "nothing found",
@@ -72,6 +75,33 @@ def test_whole():
     with ThreadPoolExecutor(2) as pool:
         for name, found in zip(texts, pool.map(ask, texts.values())):
             assert found["verdict"] == WHOLE[name], (name, found)
+
+
+def test_casts():
+    """A cast keeps what NumPy keeps, for each pair of kinds. Only words that name a kind are allowed, and inputs fit into theirs."""
+    kinds = [x for x in whole.KINDS if x != "whole"]
+    random = np.random.default_rng(0)
+    for a in kinds:
+        q = load(f'bits = "whole"\ninputs = {{"x": ("n", "{a}"), "y": ("n", "uint8")}}\nsizes = {{"n": 40}}\ndef before(x, y): return x\ndef after(x, y): return x\n')
+        for _ in range(30):
+            given = q.draw(random)
+            assert all(q.kinds[x].wrap(int(v)) == v for x in given for v in given[x].ravel()), (a, given)
+            x = np.array([int(v) for v in given["x"]], a)
+            for b in kinds:
+                for word, right in (("cast", [int(v) for v in x.astype(b)]), ("must_fit", [int(v) if int(x.astype(b)[i]) == int(v) else None for i, v in enumerate(x)])):
+                    found = whole.words(whole.Free)[word](given["x"], b)
+                    assert [None if v != v else int(v) for v in np.asarray(found).ravel().tolist()] == right, (word, a, b, given["x"])
+    for a, b in ((-(2**63), 3), (2**63 - 1, -2), (-(2**63), -1), (2**64 - 1, 7), (-7, 2), (7, -2), (-8, 2)):
+        right = abs(a) // abs(b) * (1 if (a < 0) == (b < 0) else -1)
+        for word, x in (("divide_toward_0", right), ("rest_toward_0", a - right * b)):
+            assert int(whole.words(whole.Free)[word](a, b)) == x, (word, a, b)
+    start = 'bits = "whole"\ninputs = {"x": ("n", "int8")}\ndef before(x): return x\ndef after(x): return '
+    for bad in (start + "cast(x, 'whole')", start + "cast(x, 'float')", start + "cast(x, x)", (start + "x").replace('"whole"', '"int32"'), 'bits = "int8"\ninputs = {"x": ()}\ndef before(x): return x\ndef after(x): return cast(x, "int8")'):
+        try:
+            found = load(bad).search(1)
+        except (TypeError, ValueError):
+            continue
+        raise AssertionError((bad, found))
 
 
 NO_ANSWER = {  # mostly found by a reviewer: kind, overflow, inputs, names, old and new version, and what is right
@@ -354,6 +384,7 @@ if __name__ == "__main__":
     test_settled()
     test_16_bits()
     test_whole()
+    test_casts()
     test_no_answer()
     test_reviewed()
     test_what_was_tried()

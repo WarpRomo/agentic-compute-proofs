@@ -4,7 +4,7 @@ import Model.Asked
 /-!
 # Whole numbers, as chips have them
 
-For questions about 8, 16 or 32-bit whole numbers, translated by `tools/translate.py`. The rules:
+For questions about whole numbers of 8 to 64 bits, translated by `tools/translate.py`. The rules:
 
 - A result that is too large or too small wraps around. Or it has no answer, if the question says so. In C that's the rule for
   numbers with a sign, and compilers may count on it.
@@ -12,6 +12,8 @@ For questions about 8, 16 or 32-bit whole numbers, translated by `tools/translat
   programming languages do different things there. Whatever calculates with "no answer" has no answer either.
 - True and false are the numbers 1 and 0 here, so that a comparison can have no answer too: `x // 0 > 3` has none. Only
   `choose`, which is Python's `where`, may ignore a missing answer: the one on the side that it doesn't take.
+- `keep` is what numbers of another kind keep of a result: Python's `cast(x, "int8")`, which wraps around, or `must_fit`, which
+  has no answer if `x` doesn't fit. So a question without a limit can use several kinds of numbers.
 - `//` and `%` round down, as in Python. `divide_toward_0` and `rest_toward_0` are the ones of C.
 
 Nothing is rounded, so Lean can run the same definitions that a proof is about.
@@ -44,6 +46,8 @@ abbrev int32 : Kind := { bits := .some 32, signed := true }
 abbrev uint8 : Kind := { bits := .some 8, signed := false }
 abbrev uint16 : Kind := { bits := .some 16, signed := false }
 abbrev uint32 : Kind := { bits := .some 32, signed := false }
+abbrev int64 : Kind := { bits := .some 64, signed := true }
+abbrev uint64 : Kind := { bits := .some 64, signed := false }
 /-- The same kind, but a result that doesn't fit is no answer. -/
 abbrev strict (k : Kind) : Kind := { k with wraps := false }
 /-- Numbers that never get too large. `applies` is always worked out in these. -/
@@ -142,6 +146,8 @@ class WholeCalc (F : Type) extends Calc F where
   /-- `~a` for true and false -/
   opposite : F → F
   choose : F → F → F → F
+  /-- What numbers of this kind keep of it. -/
+  keep : Kind → F → F
   larger : F → F → F
   smaller : F → F → F
 
@@ -165,6 +171,7 @@ instance {k : Kind} : WholeCalc (Whole k) where
   orElse := .ask fun x y => decide (x ≠ 0) || decide (y ≠ 0)
   opposite a := ⟨a.value.map fun x => if x = 0 then 1 else 0⟩
   choose := .choose
+  keep other a := ⟨a.value.bind fun x => (other.store x).bind k.store⟩
   larger a b := ⟨a.value.bind fun x => b.value.map fun y => max x y⟩
   smaller a b := ⟨a.value.bind fun x => b.value.map fun y => min x y⟩
 
@@ -199,6 +206,7 @@ theorem also_eq : WholeCalc.also a b = ask (fun x y => decide (x ≠ 0) && decid
 theorem orElse_eq : WholeCalc.orElse a b = ask (fun x y => decide (x ≠ 0) || decide (y ≠ 0)) a b := rfl
 theorem opposite_eq : WholeCalc.opposite a = ⟨a.value.map fun x => if x = 0 then 1 else 0⟩ := rfl
 theorem choose_eq : WholeCalc.choose c a b = choose c a b := rfl
+theorem keep_eq (other : Kind) : WholeCalc.keep other a = ⟨a.value.bind fun x => (other.store x).bind k.store⟩ := rfl
 theorem larger_eq : WholeCalc.larger a b = ⟨a.value.bind fun x => b.value.map fun y => max x y⟩ := rfl
 theorem smaller_eq : WholeCalc.smaller a b = ⟨a.value.bind fun x => b.value.map fun y => min x y⟩ := rfl
 theorem rat_eq (q : ℚ) : (Calc.rat q : Whole k) = if q.den = 1 then ⟨k.store q.num⟩ else noAnswer := rfl

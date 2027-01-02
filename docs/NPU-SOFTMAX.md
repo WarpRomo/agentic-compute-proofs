@@ -88,3 +88,6 @@ Added on January 1, 2027, after [the one run](../evidence/npu_softmax_second_tes
 **We changed the claim before proving it,** because it assumed too much. It said that the formula's other steps only round. But this chip turned
 tiny products into 0 in our measurements, if they were added up afterwards, and this formula adds up products. Now every step may also be off by
 2^-14, which allows for that. With this the limit is **4%** of the largest value, plus 1/8192, and no longer 2.5%. The test's results stay below both.
+
+**Proved on January 1, 2027.** [The proof](../claims/npu_softmax_limit/Proof.lean) shows the 4% for every chip that follows these rules. That this chip
+follows them is measured, in the 18,432 rows above, and not proved.

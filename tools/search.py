@@ -61,6 +61,7 @@ WORDS = """abs all any arange argmax argsort array ceil clip concatenate cos cum
     maximum mean min minimum ones ones_like outer pad prod repeat reshape sign sin sqrt square stack sum tanh tile tril
     triu where zeros zeros_like""".split()
 PYTHON = {x.__name__: x for x in (bool, enumerate, float, int, len, list, range, reversed, tuple, zip)}
+TAKEN = {*WORDS, *PYTHON, "np", "cast", "must_fit", "divide_toward_0", "rest_toward_0"}  # names that a question can't give to something else
 REDUCE = {"sum", "mean", "cumsum", "max", "min", "prod", "any", "all", "argmax", "argsort"}  # also as x.sum()
 METHODS = {"T", "shape", "size", "ndim", "copy", "append", "inf", "nan", *WORDS}
 ERROR = {16: 1e-2, 32: 1e-4, 64: 1e-6}
@@ -213,6 +214,15 @@ def on(chip, code, more=()):
     return names
 
 
+def in_numpy(text):
+    """The question's functions in plain NumPy, without any of our kinds of numbers."""
+    names = {x: getattr(np, x) for x in WORDS} | {"inf": np.inf, "nan": np.nan, "__builtins__": PYTHON | {"__import__": only_numpy}}
+    names["np"] = types.SimpleNamespace(**names)
+    only_calculates(text)
+    exec(compile(read(text), "question", "exec"), names)  # noqa: S102
+    return names
+
+
 def mean(x, *more, **named):
     return np.mean(Chip.in_64_bits(x), *more, **named)
 
@@ -267,12 +277,23 @@ def read(text):
     return ast.parse(block.group(1) if block else text)
 
 
+# The part of Python that a question may use. Everything else is refused, so nobody has to think of every way to hide something
+ALLOWED = (ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.Assign, ast.AugAssign, ast.For, ast.While, ast.If, ast.Break, ast.Continue,
+           ast.Pass, ast.Expr, ast.BoolOp, ast.BinOp, ast.UnaryOp, ast.Lambda, ast.IfExp, ast.Dict, ast.ListComp, ast.GeneratorExp, ast.comprehension,
+           ast.Compare, ast.Call, ast.keyword, ast.Constant, ast.Attribute, ast.Subscript, ast.Starred, ast.Name, ast.List, ast.Tuple, ast.Slice,
+           ast.expr_context, ast.boolop, ast.operator, ast.unaryop,
+           ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Eq, ast.NotEq)  # fmt: skip
+
+
 def only_calculates(text):
     """The question as compiled code. Only plain calculating is allowed, since an agent wrote this."""
     tree = read(text)
     for x in ast.walk(tree):
-        if isinstance(x, (ast.Import, ast.ImportFrom, ast.Global, ast.ClassDef, ast.With, ast.Try)):
-            raise ValueError(f"line {x.lineno}: a question can't use {type(x).__name__.lower()}")
+        if not isinstance(x, ALLOWED) or getattr(x, "decorator_list", None):
+            raise ValueError(f"line {getattr(x, 'lineno', '?')}: a question can't use {type(x).__name__.lower()}")
+        new = x.name if isinstance(x, ast.FunctionDef) else x.arg if isinstance(x, ast.arg) else x.id if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) else None
+        if new in TAKEN:
+            raise ValueError(f"line {x.lineno}: `{new}` already means something in Python or NumPy. Use another name")
         if isinstance(x, ast.Attribute) and x.attr not in METHODS:
             raise ValueError(f"line {x.lineno}: a question can't use .{x.attr}")
         if isinstance(x, ast.Name) and x.id.startswith("_"):
@@ -449,7 +470,7 @@ class Question:
 
     def new(self, given):
         """Is this input different from all before?"""
-        known = hash(tuple((x.shape, x.tobytes()) for x in given.values()))
+        known = hash(tuple((x.shape, tuple(x.ravel()) if x.dtype.kind == "O" else x.tobytes()) for x in given.values()))
         return not (known in self.seen or self.seen.add(known))
 
     def note(self, given):
@@ -461,7 +482,7 @@ class Question:
             fine = x[np.isfinite(x)] if x.dtype.kind == "f" else x
             if x.dtype.kind != "b" and fine.size:
                 low, high = self.ranges.get(name, (np.inf, -np.inf))
-                self.ranges[name] = min(low, fine.min().item()), max(high, fine.max().item())
+                self.ranges[name] = min([low, *fine.ravel().tolist()]), max([high, *fine.ravel().tolist()])
 
     def calculate(self, names, what, given):
         chip = self.chip if names is self.real else self.exact_chip

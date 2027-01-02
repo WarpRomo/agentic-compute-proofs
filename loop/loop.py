@@ -29,7 +29,9 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOME / "tools"))
+sys.path.insert(0, str(HOME / "loop"))
 import check  # noqa: E402
+import facts as library  # noqa: E402
 import search  # noqa: E402
 import translate  # noqa: E402
 
@@ -61,11 +63,33 @@ def kept(folder):
     return folder / "state.json" if old_round and not new.exists() else new
 
 
+def whole_proof(folder, name="Proof.lean"):
+    """(the file to check, how many lines were put in front). If the agent had a library of facts, the ones it uses are pasted in front of its text.
+    The library and the whole proof are outside its folder."""
+    given = folder.parent / "kept" / f"{folder.name}-facts.json"
+    if not given.exists():
+        return folder / name, 0
+    text, lines, used = library.together((folder / name).read_text(encoding="utf-8"), read(given))
+    path = given.with_name(f"{folder.name}-{name}")
+    path.write_text(text, encoding="utf-8")
+    write(given.with_name(f"{folder.name}-used.json"), used)
+    return path, lines
+
+
+def fingerprints(folder):
+    """Of the claim, and of its plain words, which are in a file of their own."""
+    words = folder / "claim.toml"
+    return {"fingerprint": check.fingerprint(folder / "Claim.lean"), "words": check.fingerprint(words) if words.exists() else None}
+
+
 def same_claim(run):
     """The claim, if it's still the one that the run began with."""
     claim, began = claim_in(run) / "Claim.lean", read(run / "run.json").get("fingerprint")
     if began and check.fingerprint(claim) != began:
         raise SystemExit(f"{claim} isn't the claim that this run began with. Nothing here counts.")
+    began = read(run / "run.json")
+    if "words" in began and began["words"] != fingerprints(claim.parent)["words"]:
+        raise SystemExit(f"The plain words in {claim.with_name('claim.toml')} were changed since this run began. Nothing here counts.")
     return claim
 
 
@@ -192,8 +216,8 @@ def start(args):
     run.mkdir(parents=True, exist_ok=True)
     settings = run / "run.json"
     if not settings.exists():
-        write(settings, {"claim": args.claim, "tries": args.tries, "lessons": args.lessons, "outline": args.outline,
-                         "fingerprint": check.fingerprint(claim_of(run, args.claim) / "Claim.lean")})
+        write(settings, {"claim": args.claim, "tries": args.tries, "lessons": args.lessons, "outline": args.outline, "facts": args.facts and str(Path(args.facts).resolve()),
+                         **fingerprints(claim_of(run, args.claim))})
     settings = read(settings)
     if settings["claim"] != args.claim:
         raise SystemExit(f"{args.name} is about {settings['claim']}. Choose another name.")
@@ -215,6 +239,11 @@ def start(args):
     (folder / "Proof.lean").write_text(START, encoding="utf-8")
     (folder / "Look.lean").write_text(START, encoding="utf-8")
     (folder / "notes.md").write_text(known or "Nothing yet. You are the first.\n", encoding="utf-8")
+    if settings.get("facts"):
+        (run / "kept").mkdir(exist_ok=True)
+        known_facts = library.read(settings["facts"])
+        write(run / "kept" / f"{folder.name}-facts.json", known_facts)
+        (folder / "facts.md").write_text(library.listed(known_facts), encoding="utf-8")
     about = check.about(claim / "Claim.lean")
     prompt = (HOME / "loop/prompt.md").read_text(encoding="utf-8").format(
         says=about["says"],
@@ -227,6 +256,8 @@ def start(args):
         mathlib=MATHLIB.as_posix(),
         lean=(HOME / "lean-toolchain").read_text().strip().split(":")[-1],
     )  # fmt: skip
+    if settings.get("facts"):
+        prompt += (HOME / "loop/facts.md").read_text(encoding="utf-8")
     (folder / "prompt.md").write_text(prompt, encoding="utf-8")
     state = {"verdict": "not settled", "tries": [], "looks": 0, "began": time.time(), "closed": False}
     kept(folder).parent.mkdir(exist_ok=True)
@@ -257,8 +288,10 @@ def look(args):
     with check.alone():
         lean, path = check.lean_home()
         env = {"LEAN_PATH": path + os.pathsep + str(folder / ".lean")}
+        file, lines = whole_proof(folder, "Look.lean")
         began = time.time()
-        _, said = check.run(str(lean / "lean"), "Look.lean", folder=folder, seconds=300, **env)
+        _, said = check.run(str(lean / "lean"), str(file) if lines else "Look.lean", folder=folder, seconds=300, **env)
+        said = library.moved(said, lines).replace(str(file), "Look.lean")
     print(shorter(said.strip()) or "Lean has nothing to complain about.")
     print(f"({time.time() - began:.0f} seconds)")
 
@@ -271,8 +304,10 @@ def attempt(args):
     if len(state["tries"]) >= run["tries"]:
         raise SystemExit("No tries left. Write lessons.json and run finish.")
     claim = same_claim(folder.parent)  # the original, not the agent's copy
-    result = check.check_answer(claim, folder / "Proof.lean")
+    file, lines = whole_proof(folder)
+    result = check.check_answer(claim, file)
     if result["problem"]:
+        result["problem"] = library.moved(result["problem"], lines)
         result["problem"] = shorter(result["problem"])
     state["tries"].append(result | {"after": round(time.time() - state["began"])})
     state["verdict"] = result["verdict"]
@@ -362,7 +397,7 @@ def again(folder, state):
     """Check a settled answer once more, from the files alone. Only this verdict counts."""
     if state["verdict"] == "not settled":
         return None  # whatever a note about a try says
-    found = check.check_answer(same_claim(folder.parent), folder / "Proof.lean", fresh=True)
+    found = check.check_answer(same_claim(folder.parent), whole_proof(folder)[0], fresh=True)
     if found["verdict"] != state["verdict"]:
         print(f"CAREFUL: {kept(folder)} says {state['verdict']}, but the proof in this folder gives {found['verdict']}. {found['problem'] or ''}")
     state["verdict"] = found["verdict"]
@@ -409,6 +444,7 @@ def main():
         add.add_argument("--name", required=True)
         add.add_argument("--tries", type=int, default=10)
         add.add_argument("--lessons", help="a file with lessons from other claims")
+        add.add_argument("--facts", help="a library of proved facts that the agent may use, see loop/facts.py")
         add.add_argument("--outline", help="a file with an outline of the proof, see loop/outline.py")
         add.set_defaults(do=do)
         if name == "ask":

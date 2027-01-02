@@ -357,6 +357,9 @@ def check_answers():
         if table.get(name, "").lower() != found["verdict"]:
             print(f"           claims/README.md says something else: {table.get(name, 'nothing')}")
             good = False
+    for path in sorted((HOME / "claims").glob("*/Claim.lean")):
+        if path.parent.name not in answers:
+            print(f"NOT PROVED claims/{path.parent.name} (no answer yet)")
     for name in table.keys() - answers.keys():
         print(f"claims/README.md links to an answer for {name}, but there is none")
         good = False

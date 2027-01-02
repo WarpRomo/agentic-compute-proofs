@@ -179,6 +179,41 @@ def nothing_cancels(step):
     return word in ("round", "abs", "mul", "div", "square") and all(map(nothing_cancels, parts)) or never_below_0(step)
 
 
+def in_python(text, given, axes):
+    """The same kernel once more, in NumPy's 64-bit numbers and without any of our steps. Both have to say the same."""
+    def wide(x, loop):
+        at, x = axes.index(loop), np.asarray(x, np.float64)
+        x = x.reshape(x.shape or (1,) * len(axes))
+        return np.broadcast_to(x, [n if i == at else m for i, (n, m) in enumerate(zip(given[None], x.shape))]), at
+
+    def over(work):
+        def found(x, loop):
+            x, at = wide(x, loop)
+            return work(x, axis=at, keepdims=True)
+        return found
+
+    total, top = over(np.sum), over(np.max)
+    words = {"exp": np.exp, "sqrt": np.sqrt, "abs": np.abs, "square": np.square, "maximum": np.maximum, "total": total, "top": top,
+             "dot": lambda a, b, loop: total(a * b, loop), "known": lambda x, *_, **__: x, "afresh": lambda x: x,
+             "row_size": lambda x, loop, least: np.sqrt(over(np.mean)(x * x, loop) + least * least)}  # fmt: skip
+    space = words | {"__builtins__": tests.PYTHON}
+    exec(tests.only_calculates(text), space)  # noqa: S102
+    with np.errstate(all="ignore"):
+        return np.asarray(space["kernel"](**{name: x for name, x in given.items() if name is not None}), np.float64)
+
+
+def differ(python, ours, given):
+    """Both add up in 64 bits, in another order. So the last digits may differ."""
+    try:
+        python, ours = np.broadcast_arrays(python, ours)
+    except ValueError:
+        return True
+    scale = max([1.0, *(float(np.max(np.abs(x))) ** 2 for name, x in given.items() if name is not None)])
+    fine = np.isfinite(python) & np.isfinite(ours)
+    off = np.abs(python[fine] - ours[fine])
+    return bool(np.any(off > 1e-7 * np.maximum(scale, np.abs(ours[fine]))) or np.any(np.isfinite(python) != np.isfinite(ours)))
+
+
 class Question:
     def __init__(self, path):
         self.given = {}
@@ -211,7 +246,9 @@ class Question:
         if large := [name for name, x in space["inputs"].items() if max(abs(x[0]), abs(x[1])) > most]:
             raise ValueError(f"{large[0]} can be larger than {most:,.6g}, the largest {bits}-bit number")
         self.loops, self.within = dict(space["loops"]), space.get("within")
-        self.deep = space.get("adds", {})
+        self.deep = dict(space.get("adds", {}))  # the kernel can't change it while it runs
+        if self.deep and sums < bits:
+            raise ValueError("`adds` doesn't go with `sums` that have fewer bits than `bits`")
         stops = bool(space.get("stops_at_largest", False))
         text = Path(path).read_text(encoding="utf-8")
         self.notes = [said for words, said in found["not covered"] if len(words) > 1 and words[0] in text] if "chip" in space else []
@@ -235,7 +272,8 @@ class Question:
         self.axes, self.facts, self.exact = list(self.loops), [], set(space.get("exact", ()))  # loops that always have all steps
         self.ranges = space["inputs"]
         steps = [self.input(i, name, *said) for i, (name, said) in enumerate(self.ranges.items())]
-        self.result = self.step(space["kernel"](*steps))
+        self.python = lambda given: in_python(text, given, self.axes)
+        self.result = self.step(space["kernel"](**dict(zip(self.ranges, steps))))  # by name, so the order doesn't matter
 
     # ---- the words of a kernel
 
@@ -534,6 +572,8 @@ def search(q, seconds):
         tried += 1
         right, problem = q.work_out(given, False)
         wrong = wrong or problem
+        if tried <= 300 and differ(q.python(given), right, given):
+            raise ValueError("this tool reads the kernel in another way than Python does. Please report it")
         with np.errstate(invalid="ignore"):
             found = np.max(np.abs(q.work_out(given, True)[0] - right))
         found = np.inf if np.isnan(found) else float(found)
@@ -724,7 +764,10 @@ def answer(path, seconds=3, quick=False):
         q = Question(path)
     except (ArithmeticError, AttributeError, LookupError, NameError, SyntaxError, TypeError, ValueError) as problem:
         return {"verdict": "error", "why": f"{type(problem).__name__}: {problem}"}
-    worst, best, tried, wrong = search(q, seconds)
+    try:
+        worst, best, tried, wrong = search(q, seconds)
+    except ValueError as problem:
+        return {"verdict": "error", "why": str(problem)}
     found = {"worst found": worst, "tried": tried, "within": q.within, "facts": [x[-1] for x in q.facts]}
     if q.notes:
         found["not covered"] = "; ".join(q.notes)
@@ -744,15 +787,17 @@ def answer(path, seconds=3, quick=False):
         return found | {"verdict": "not settled", "why": why}
     if q.within is not None and found["limit"] > q.within:
         return found | {"verdict": "not settled", "why": "the proved limit is larger than that, but no input was found that is"}
-    return found | {"verdict": "proved"}
+    return found | {"verdict": "proved if" if found["facts"] else "proved"}
 
 
 def in_words(x):
-    lines = [x["verdict"].upper()]
+    lines, sure = [x["verdict"].upper()], x["verdict"] != "proved if"
+    if not sure:
+        lines[0] = f"PROVED, IF THIS IS TRUE: {'; '.join(x['facts'])}. Nobody proved that, it was only tested."
     if "why" in x:
         lines[0] += f": {x['why']}"
     if "limit" in x:
-        lines.append(f"The answer is off by at most {x['limit']:.3g}, for every input in these ranges, and nothing overflows.")
+        lines.append(f"{'The' if sure else 'Then the'} answer is off by at most {x['limit']:.3g}, for every input in these ranges, and nothing overflows.")
         more = f" plus {x['abs']:.2g}" if x["abs"] else ""
         lines.append(f"Or: {np.ceil(x['rel'] * 1e4) / 100:.2f}% of the result{more}, if nothing cancels on the way.")
     if x["verdict"] == "error":
@@ -760,7 +805,7 @@ def in_words(x):
     lines.append(f"The furthest off in {x['tried']:,} tried inputs: {x['worst found']:.3g}")
     if "example" in x:
         lines.append(f"With: {json.dumps(x['example'])[:600]}")
-    for fact in x["facts"]:
+    for fact in x["facts"] if sure else ():
         lines.append(f"Assumed, not proved: {fact}")
     if "not covered" in x:
         lines.append(f"Careful: {x['not covered']}.")

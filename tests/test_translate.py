@@ -8,6 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 import check  # noqa: E402
+import steps  # noqa: E402
 import translate  # noqa: E402
 
 ONE = "inputs = {'x': ('n',), 'y': ('n',), 'h': ('n', bool), 'm': ('k', 'n'), 'a': ()}\nbits = 16\n"
@@ -19,7 +20,7 @@ def before(x, y, h, m, a):
     p = where(h, x, -y) * half + double(x) / 3 - a ** 2
     q = m @ x + m.sum(axis=1) * mean(y) + (m - m.max(-1, keepdims=True)).min(axis=-1)
     r = outer(q, p) * (m >= 0) + m.T[:, 0][None] + tril(m) - triu(m)
-    top, last, count = -inf, x[0], 0
+    top, last, count = -inf, x[0], 0.0
     for i, (s, skip) in enumerate(zip(x[::-1], h)):
         if not skip and s > top:
             top = s
@@ -31,10 +32,10 @@ def before(x, y, h, m, a):
         for v in row:
             a = maximum(a, abs(v))
     z = clip(r, -50, a) + sqrt(square(top)) + last + count + exp(minimum(a, 2) - 3) + 2 ** -abs(a)
-    z = z + (abs(x) + 1) ** a + x ** y + cumsum(x) + len(x) * ones(m.shape) + arange(x.shape[0]) + full(len(x), 2.5) + zeros_like(x)
+    z = z + 1.5 ** a + sqrt(len(x)) + cumsum(x) + len(x) * ones(m.shape) + arange(x.shape[0]) + full(len(x), 2.5) + zeros_like(x)
     u = log(abs(a) + 1) if (a < 1 or a == 2) and isfinite(a) else 0.25
     w = any(h & ~(x > y)) | all(x != y) | isinf(a)
-    return where(w, z * u, z / (1 + sum(square(q)))) + prod(x) + dot(x, y)
+    return where(w, z * u, z / (1 + sum(square(q)))) + prod(x) + x @ y
 after = before
 """
 REFUSED = {
@@ -95,17 +96,32 @@ def test_numbers():
 def test_questions():
     for path in sorted((HERE / "questions").glob("*.py")):
         found = translate.claim_for(path.read_text(encoding="utf-8"))
-        assert "claim" in found and len(found["missed"]) <= HARMLESS.get(path.stem, 0), (path.name, found)
+        assert "claim" in found and len(never_tried(found)) <= HARMLESS.get(path.stem, 0), (path.name, found)
 
 
 def test_whole():
     """Whole numbers. Lean runs the claim's own definitions here, and has to give exactly what Python gives."""
     for path in sorted((HERE / "whole").glob("*.py")):
         found = translate.claim_for(path.read_text(encoding="utf-8"))
-        assert "claim" in found and not found["missed"], (path.name, found)
+        assert "claim" in found and not never_tried(found), (path.name, found)
     for code, why in WHOLE_REFUSED.items():
-        found = translate.claim_for(f"bits = 'int8'\ninputs = {{'x': ('n',)}}\n{code}\ndef after(x): return x\n")
+        found = without_list(translate.claim_for, f"bits = 'int8'\ninputs = {{'x': ('n',)}}\n{code}\ndef after(x): return x\n")
         assert why in found.get("problem", ""), (code, found)
+
+
+def without_list(f, *given):
+    """What the translation says on its own. The short list refuses most of this before, and the translation has to refuse it too."""
+    listed = steps.check
+    try:
+        steps.check = lambda *_, **__: None
+        return f(*given)
+    finally:
+        steps.check = listed
+
+
+def never_tried(found):
+    """Comparisons that no input decided. The general limits of the tests are always said, and fine."""
+    return [x for x in found["missed"] if "was never" in x]
 
 
 def test_claims():
@@ -122,9 +138,58 @@ def test_many():
     assert "claim" in found, found["problem"]
 
 
+TABLES = {  # loops that keep a table, tables that are filled step by step, and directions of size 1
+    'row state': '    t = zeros(m.shape[1])\n    for r in m: t = 0.5 * t + r\n    return t',
+    'fill': '    y, = (zeros(len(x)),)\n    return y',
+    'rows': '    y = zeros(m.shape)\n    t = zeros(m.shape[1])\n    for i in range(len(m)):\n        t = t + m[i]\n        y[i] = t * x[i]\n    return y',
+    'outer': '    t = zeros((m.shape[1], m.shape[1]))\n    for r in m: t = t + outer(r, r)\n    return t @ m.T',
+    'reshape': '    return (x.reshape(-1, 1) - x).reshape(len(x), 1, -1) * m.T.reshape(1, m.shape[1], len(x))',
+    'cumsum': '    return cumsum(m, axis=0) + cumsum(m, axis=1)',
+    'cumsum3': '    return cumsum(m.reshape(len(m), -1, 1) * m.reshape(len(m), 1, -1), axis=0)',
+    'scalar in loop': '    y, = (x,)\n    z = zeros(len(x))\n    for i, v in enumerate(x):\n        z[i] = v * 2\n        z[i] = z[i] + 1\n    return z + sum(z)',
+}
+TABLES |= {  # one row less, and one more
+    "shifted": "    return concatenate([zeros((len(m), 1)), cumsum(m[:, :-1], axis=1)], axis=1) + concatenate([m[1:], m[0][None]])",
+    "steps": "    return (x[1:] - x[:-1]) ** 2",
+    "last at the end": "    return concatenate([x[1:], x[-1].reshape(1)]) * x",
+}
+NO_TABLES = {  # mostly where NumPy changes a table that has another name too
+    'alias': ('    y = zeros(len(x))\n    z = y\n    for i in range(len(x)): y[i] = x[i]\n    return z', 'another name'),
+    'input': ('    for i in range(len(x)): x[i] = 1\n    return x', 'made with'),
+    'alias of input': ('    y = x\n    for i in range(len(x)): y[i] = 1\n    return y', 'made with'),
+    'rebound': ('    y = zeros(len(x))\n    y = x\n    for i in range(len(x)): y[i] = 1\n    return y', 'made with'),
+    'view': ('    y = zeros(m.shape)\n    z = y.T\n    for i in range(len(m)): y[i] = m[i]\n    return z', 'another name'),
+    'row view': ('    y = zeros(m.shape)\n    t = zeros(m.shape[1])\n    for i in range(len(m)):\n        y[i] = m[i]\n        t = y[i]\n    return y + t', 'another name'),
+    'other size': ('    y = zeros(len(x))\n    for i in range(m.shape[1]): y[i] = 1\n    return y', 'counts a loop'),
+    "two sizes": ("    return concatenate([x, x])", "Only one row"),
+    "two less": ("    return x[2:]", "a part of a table"),
+    "sizes that differ": ("    return x[1:] + x", "together"),
+    'flat': ('    return m.reshape(-1)', 'size 1'),
+    'constant place': ('    y = zeros(len(x))\n    y[0] = 1\n    return y', 'counts a loop'),
+    'size changes': ('    t = 0.0\n    for r in m: t = t + r\n    return t', 'something else'),
+}
+
+
+def with_tables(body):
+    return f"bits = 32\ninputs = {{'x': ('n',), 'm': ('n', 'd')}}\ndef before(x, m):\n{body}\ndef after(x, m):\n{body}\n"
+
+
+def test_tables():
+    for name, body in TABLES.items():
+        found = translate.claim_for(with_tables(body))
+        assert "claim" in found, (name, found["problem"])
+    for name, (body, why) in NO_TABLES.items():
+        try:
+            without_list(translate.translate, with_tables(body))
+        except translate.CantTranslate as problem:
+            assert why in str(problem), (name, problem)
+        else:
+            raise AssertionError(name)
+
+
 def test_refused():
     for code, why in REFUSED.items():
-        found = translate.claim_for(f"bits = 16\ninputs = {{'x': ('n',)}}\n{code}\ndef after(x): return x\n")
+        found = without_list(translate.claim_for, f"bits = 16\ninputs = {{'x': ('n',)}}\n{code}\ndef after(x): return x\n")
         assert why in found.get("problem", ""), (code, found)
 
 
@@ -153,6 +218,7 @@ if __name__ == "__main__":
     test_whole()
     test_claims()
     test_many()
+    test_tables()
     test_refused()
     tried, missed = test_notices()
     assert all("(Calc.rat (0)))) +" in x[3] or "b k" in x[3] for x in missed), missed  # b + 0 and b - 0 are the same

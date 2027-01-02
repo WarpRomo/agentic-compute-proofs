@@ -10,7 +10,7 @@ def applies(x, m, a, h):
 
 
 def before(x, m, a, h):
-    t = cumsum(x) + dot(x, x) - outer(x, x).sum(axis=0) + prod(x) + (m @ x).max() + clip(x, -5, a) + len(x) * arange(x.shape[0])
+    t = cumsum(x) + x @ x - outer(x, x).sum(axis=0) + prod(x) + (m @ x).max() + clip(x, -5, a) + ones_like(x)
     for v in x:
         a = a * 3 + (v >> 1)
     u = where(h, t % 7, ~t) ^ (x & a) | (x << 2) + rest_toward_0(x, 3) + minimum(x, a) + abs(x) + x**2

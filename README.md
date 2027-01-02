@@ -4,8 +4,9 @@ An agentic system for checking and proving optimizations in compilers and kernel
 "is this shortcut always right?" and gets back **proved**, **broken** or **not settled**. Tests try some inputs. A proof covers every
 input that meets its assumptions.
 
-> **Warning, January 1, 2027: don't rely on new answers from this version.** In some cases it can say "proved" about something false.
-> A repair is being tested. [What's affected, and what isn't](docs/CLAIMS.md#known-problems-in-this-version)
+> **Be careful with claims that were translated from Python.** Before January 2, 2027, some "proved" answers could be wrong. We repaired that, and had
+> each repair attacked by a new reviewer. All of them found a way around it, so there may be more. Now only a short list of steps is allowed, and everything else gets
+> "not supported". [What was wrong, and what each round found](docs/CLAIMS.md#corrected-on-january-2-2027)
 
 One of three connected projects. [agentic-attention](https://github.com/WarpRomo/agentic-attention) is an agentic system for improving ML
 compilers, and [agentic-kernels](https://github.com/WarpRomo/agentic-kernels) is one for writing and tuning kernels across chips.
@@ -46,10 +47,10 @@ values, each times a weight, and some are hidden by giving them weight 0. The li
 | Attention can skip hidden values if everything they are combined with is finite, and the scores are only multiplied by positive numbers | [**Proved**](claims/skip_masked/Proof.lean) |
 | It can skip them without checking that | [**Broken**](claims/skip_masked_unchecked/Proof.lean) |
 | For 64 numbers from 1,000 to 2,000, it can leave out every weight below 1/4096 of the largest and stay within 1% | [**Broken**](claims/tiny_weights/Proof.lean) |
-| Flash Attention, which computes attention in pieces, may guess the largest score: in exact numbers, any guess gives the same answer | [**Proved**](claims/any_reference/Proof.lean) |
+| Flash Attention, which computes attention in pieces, may guess the largest score: in exact numbers, any finite guess gives the same answer | [**Proved**](claims/any_reference/Proof.lean) |
 | The limits on rounding errors below are right, for every kernel built from the same steps | [**Proved**](claims/rounding/Proof.lean) |
 
-[All 23 claims](claims/)
+[All 24 claims](claims/)
 
 **How far off can it be?** Small number formats are fast, but they round. [One command](tools/rounding.py) works out a limit, and a new
 kernel needs no new proof:
@@ -62,7 +63,7 @@ kernel needs no new proof:
 The limits are careful: the worst errors we found are 2 to 50 times smaller. They hold for certain inputs, and for a chip that rounds as the
 question says, also for `exp`. [Inputs and details](EXPLAINED.md#6-how-far-off-can-rounding-make-a-kernel)
 
-**Do real compiler passes follow the proved rules?** Three did, every time we checked: in 2,150 changed kernels, most of them random, 57 programs and 25 kernels.
+**Do real compiler passes follow the proved rules?** Three did, every time we checked: in 1,701 changed kernels, most of them random, 57 programs and 25 kernels.
 [What that leaves open](EXPLAINED.md#5-three-real-compiler-passes-checked)
 
 ## Try it
@@ -100,7 +101,7 @@ These proofs are about the math without rounding, unless a claim says otherwise.
 
 ## What an agent found
 
-May attention leave out every weight below 1/4096, if the answer may be off by 1%? The question was for up to 64 numbers from 1,000 to
+May attention leave out every weight below 1/4096 of the largest, if the answer may be off by 1%? The question was for up to 64 numbers from 1,000 to
 2,000. The search found nothing, today
 in 3,622 inputs. The proving agent found the mistake: many small weights.
 
@@ -114,8 +115,9 @@ in 3,622 inputs. The proving agent found the mistake: many small weights.
 - **We test the tools with planted mistakes.** The checker refuses 12 bad files, and the search finds what a reviewer saw it miss. The translation into Lean is compared with Python on
   random inputs.
 - **We compare with real chips.** For one compiler pass, we predicted three slightly wrong results on an NVIDIA GPU, and it gave
-  [exactly those numbers](EXPLAINED.md#9-a-prediction-that-held-on-a-real-chip).
-- **Agents settled 22 of the 23 claims on their first try.** We picked these claims ourselves, so that's no measure of how often agents succeed.
+  [exactly those numbers](EXPLAINED.md#9-a-prediction-that-held-on-a-real-chip). On an Intel NPU, [our first description of its softmax was wrong](docs/NPU-SOFTMAX.md)
+  in 76 of 18,432 rows. We changed it, and the second one held in 18,432 new rows. For a chip that follows it, the formula is [proved](claims/npu_softmax_limit/Claim.lean) to be off by at most 4%.
+- **Agents settled 22 of the 24 claims on their first try, and two on their second.** Before a try, they may test parts of a proof in Lean as often as they like, and most did. We picked these claims ourselves, so that's no measure of how often agents succeed.
 
 [What we claim about the system, how sure we are, and what would prove it wrong](docs/CLAIMS.md)
 

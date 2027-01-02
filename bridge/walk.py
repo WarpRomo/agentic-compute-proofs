@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 os.environ["CHECK_ON"] = "NULL:CUDA:sm_120"
-from masks import CantSay, Words, every, need, programs_with_masks  # noqa: E402
+from masks import CantSay, Words, every, limits, need, programs_with_masks  # noqa: E402
 
 import numpy as np  # noqa: E402
 import tinygrad.runtime.support.compiler_cuda as nvidia  # noqa: E402
@@ -59,6 +59,9 @@ def value(u, at, seen):
             seen[u] = x[0] // x[1] if "DIV" in u.op.name else x[0] % x[1]
         else:
             raise CantSay(f"a formula with {u.op.name} in it")
+        if dtypes.is_int(u.dtype):  # we calculate in 64 bits, and the kernel in as many as it says
+            low, high = limits(u.dtype)
+            need(np.all(seen[u] >= low) and np.all(seen[u] <= high), f"a number that doesn't fit into {u.dtype}")
     return seen[u]
 
 

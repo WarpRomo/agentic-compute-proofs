@@ -24,6 +24,9 @@ from tinygrad import Tensor, dtypes  # noqa: E402
 from tinygrad.uop.ops import AxisType, GroupOp, Ops, UOp  # noqa: E402
 
 
+INT_NAMES = {d.name for d in (dtypes.int8, dtypes.int16, dtypes.int32, dtypes.int64, dtypes.uint8, dtypes.uint16, dtypes.uint32, dtypes.uint64)}
+
+
 class CantSay(Exception):
     """The pass did something that this check doesn't know."""
 
@@ -31,6 +34,29 @@ class CantSay(Exception):
 def need(true, why):
     if not true:
         raise CantSay(why)
+
+
+def span(place):
+    """The smallest and largest value of a position in our words."""
+    if place[0] == "num":
+        return place[1], place[1]
+    if place[0] == "loop":
+        return 0, place[2] - 1
+    (a, b), (c, d) = map(span, place[1:])
+    ends = [a + c, b + d] if place[0] == "add" else [a * c, a * d, b * c, b * d]
+    return min(ends), max(ends)
+
+
+def limits(dtype):
+    """The numbers that fit into this kind of whole number. Everything fits into the kind that tinygrad uses for positions before it picks a size."""
+    return (-math.inf, math.inf) if dtype.bitsize > 64 or dtype.name not in INT_NAMES else (dtype.min, dtype.max)
+
+
+def bare(u):
+    """Without steps that only hand on or move a single number."""
+    while u.op is Ops.STAGE or u.op in GroupOp.Movement and u.op is not Ops.PAD and math.prod(u.src[0].shape) == 1:
+        u = u.src[0]
+    return u
 
 
 class Words:
@@ -46,6 +72,12 @@ class Words:
         return number
 
     def place(self, u):
+        found, (low, high) = self.place_in_words(u), limits(u.dtype)
+        smallest, largest = span(found)
+        need(low <= smallest and largest <= high, f"a position that may not fit into {u.dtype}")
+        return found
+
+    def place_in_words(self, u):
         if u.op is Ops.CONST:
             return ["num", int(u.val)]
         if u.op is Ops.RANGE:
@@ -241,8 +273,9 @@ class Listen:
         # It has to be the scores' own mask, perhaps "or the test failed", moved around like the scores.
         mask = hidden.src[0]._broadcast_to(hidden.shape)
         starts = [u for u in needed.toposort() if u is mask or (u.op is Ops.OR and u.src[0] is mask)]
-        need(any(self.along(way, u) is needed for u in starts), "a note with another mask than the scores have")
-        tested = needed.backward_slice_with_self
+        starts = [u for u in starts if self.along(way, u) is needed]
+        need(starts, "a note with another mask than the scores have")
+        tested = {bare(x) for u in starts if u is not mask for x in self.joined(u.src[1])}
         for step, x, score in others[::-1]:  # score: x joins before the exp. Otherwise it joins the weight, after it
             op, weight, base, casts = step.op, exp and not score, x, [step.dtype]
             need(op is Ops.MUL or not weight, "something added to a weight, so a 0 doesn't stay a 0")
@@ -268,11 +301,16 @@ class Listen:
         return u
 
     def asked(self, x, tested):
-        """Is there a test like x.isfinite() in the formula, for x or for what x is a view of?"""
+        """Is one of the joined tests exactly "x has a number that isn't finite", for x or for what x is a view of?"""
         views = [x]
         while views[-1].op in GroupOp.Movement and views[-1].op is not Ops.PAD:
             views.append(views[-1].src[0])
-        return any(v.isfinite() in tested or v.isfinite().logical_not() in tested for v in views)
+        return any(bare(v.isfinite().logical_not().any(-1).contiguous().any()) in tested for v in views)
+
+    def joined(self, u):
+        """The parts of "a or b or c", so that one of them is enough to run the block."""
+        u = bare(u)
+        return [u] if u.op is not Ops.OR else [x for s in u.src for x in self.joined(s)]
 
 
 def every(module, seen):

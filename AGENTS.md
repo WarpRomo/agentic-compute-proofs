@@ -1,6 +1,6 @@
 # For coding agents
 
-This repo answers one kind of question: is a faster version of a calculation still right for every input? Any coding agent that can run
+This repo finds faster versions of a calculation, and proves that they are right for every input. Any coding agent that can run
 commands can use it. Everything is plain Python and Lean. Claude Code is the agent we tested with, and we haven't tried another.
 
 **If your task names a `prompt.md`,** you are a proving agent. Follow that file and nothing else here.
@@ -37,6 +37,17 @@ For whole numbers, such as places in a table, say `bits = "int32"` or `bits = "w
 
 Read "Not covered" in every answer. Write what the program really does: `sum(a * b)` rounds every product, `a @ b` only the finished sum.
 
+## Find a speedup
+
+This also needs [JAX](https://docs.jax.dev), which compiles and measures both versions.
+
+1. Write the kernel as a file with `bits`, `inputs`, `before`, and `applies` for what callers promise. [Examples](kernels/)
+2. `python loop/find.py start KERNEL.py --name NAME --size n=4096` prints one line for a new agent. Start one with exactly that line, as below.
+3. When it has stopped: `python loop/find.py close NAME`. It measures the best idea three more times, and prints the command that asks for a proof.
+4. After the proof, `python loop/find.py report NAME` says how much faster it is and if it's proved. Use it only if both are there.
+
+To measure an idea of your own, without an agent: `python tools/speed.py QUESTION.py --size n=4096`. A gain holds for these sizes, this chip and JAX's compiler.
+
 ## Get a proof
 
 This needs Lean, see [Try it](README.md#try-it).
@@ -50,6 +61,8 @@ This needs Lean, see [Try it](README.md#try-it).
    - With another agent, read its log yourself. Finished proofs are in `claims/`, and it isn't supposed to look there.
 4. `python loop/loop.py answer NAME` checks the proof again and says proved, broken or not settled, and what the answer doesn't cover. If it
    says "CAREFUL", something was changed after the proof. Then don't rely on it.
+
+Only [a short list of steps](tools/steps.py) can become a claim, and each of them is [tested](tests/test_steps.py). Everything else is "not supported", with what to write instead.
 
 Don't write or change the claim yourself to make it easier to prove. If the translation doesn't know something in your question, `ask`
 says what. Then a person has to write the claim, or read yours before anyone relies on it. [More about asking and answers](loop/)

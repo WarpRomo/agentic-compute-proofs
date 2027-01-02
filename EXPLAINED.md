@@ -10,7 +10,7 @@ Written for someone who knows linear algebra and is new to Lean. Each part says 
 - `CommRing R` means that R is any kind of number you can add, subtract and multiply by the usual rules. Real numbers fit. **16-bit numbers don't**, because after rounding (a + b) + c can differ from a + (b + c).
 - `induction t` proves something for 0 tokens, then shows that if it holds for t tokens it holds for t + 1.
 
-The definitions are in `Model/`, the proofs in `ComputeProofs/`.
+The definitions are in `Model/`, our own proofs in `ComputeProofs/`, and the agents' proofs in `claims/`.
 
 ## 1. Old memory plus a list of changes
 
@@ -90,7 +90,7 @@ These are worst cases. agentic-attention measured a typical error of 1.2% with 2
 
 **Does that say anything about the Python file?** Yes, one graph at a time. The pass shows us which loops it split and swapped. A [small Lean program](bridge/Compare.lean) makes the same steps with the proved rules and compares the outcome with what the Python pass made. If they are equal, the proofs cover this result, however the Python code got there. This is an old idea called translation validation: check each result instead of proving the program that makes it. Between the two steps the pass runs tinygrad's own simplifier. We run it too and compare, so we know that the pass did nothing else.
 
-**We checked 2,150 kernels that the Python pass changed, and it followed the rules in all of them.** 174 came from attention programs, 92 of these with a loop of unknown length, and 1,976 were random. In only three attention kernels did the pass really move a loop. Those programs read a table of earlier tokens, and we compiled them with all of the compiler's NVIDIA passes, but without a GPU.
+**We checked 1,701 kernels that the Python pass changed, and it followed the rules in all of them.** 76 came from programs, 46 of these with a loop of unknown length, and 1,625 were random. [The output](evidence/passes.txt). In only three of the programs' kernels did the pass really move a loop. Those programs read a table of earlier tokens, and we compiled them with all of the compiler's NVIDIA passes, but without a GPU.
 
 **Why not prove the Python pass itself?** Then every change to it would need a new proof. In [one comparison](https://arxiv.org/abs/2605.08927) (preprint) an AI agent wrote three simple optimizations both ways. Proving them took about 9 to 25 times as many tokens as checking their results, or about 4 times if work on the checker is counted. The agent also kept making the proved ones do less. So we prove a rule once, and check each use of it.
 
@@ -120,9 +120,11 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 - [If the formula says a block is hidden](claims/masked_blocks/Claim.lean), every number in it is.
 - [Skipping those blocks](claims/skip_blocks/Claim.lean) gives exactly the same sum and the same largest score, with rounding, infinity and NaN, if nothing that a hidden number is combined with is infinite or NaN, and scores are only multiplied by positive numbers.
 
-**Checked on the real pass:** we compiled 57 attention programs with all of the compiler's Intel passes, without a GPU. For each kernel, [our script](bridge/masks.py) makes the pass's change once more and compares, checks that the mask is the program's own, and that everything a hidden number is combined with is tested for infinity and NaN. Then [Lean](bridge/CompareMasks.lean) works out the proved formula and compares it with the pass's. All 64 formulas agree at each of 2.7 million places, which is every place these kernels have.
+**Checked on the real pass:** we compiled 57 attention programs with all of the compiler's Intel passes, without a GPU. For each kernel, [our script](bridge/masks.py) makes the pass's change once more and compares, checks that the mask is the program's own, and that everything a hidden number is combined with is tested for infinity and NaN. Then [Lean](bridge/CompareMasks.lean) works out the proved formula and compares it with the pass's. All 91 formulas agree, word for word or at every place of their kernels, 2.7 million in all. Some of them only copy a mask and skip nothing. The test for infinity and NaN has to be exactly the one that the proof needs. [The output](evidence/passes.txt)
 
-**Does the check notice mistakes?** We tried 14 altered copies of the pass, for example with a wrong edge, "and" and "or" mixed up, no test for infinity, or the mask turned around. 12 weren't accepted. The other two were, for good reasons: one mistake made the pass skip less, which is safe, and the other is in a line that none of our programs use. So the check covers these programs, not every program. The first version of our check missed one of the 12, and we fixed it.
+**Does the check notice mistakes?** We plant 18 in copies of this pass, for example a wrong edge, "and" and "or" mixed up, the mask turned around, or a wrong test for infinity. [The list](tests/test_passes.py). 17 aren't accepted, and the other one is in a line that none of our programs use. So the check covers these programs, not every program.
+
+**What earlier versions of the check missed:** one mistake in the first version, and a wrong test for infinity, which a reviewer found. We also wrote that one mistake was harmless because the pass skipped less. In fact the pass crashed, the compiler went on without it, and our check said that all was fine. Now a crash counts as not checked.
 
 **What it leaves open,** besides the list above:
 - That the test for infinity and NaN itself gives the right answer when it runs.
@@ -146,7 +148,7 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 
 Lean then compares the pass's formula with the proved one, as above. They agree at every place.
 
-**Altered copies:** we tried 17, and 15 weren't accepted. One of the other two is off by one, but blocks start at multiples of 64, so it skips the same blocks in all these programs. The other is in a line that none of them use.
+**Planted mistakes:** of 17, 15 aren't accepted. One of the other two is off by one, but blocks start at multiples of 64, so it skips the same blocks in all these programs. The other is in a line that none of them use.
 
 **What it leaves open:** how the matrix units add up, how the kernel's code is written for the chip, and whether the table is filled in correctly when it runs.
 
@@ -215,7 +217,7 @@ The claim used to be written by hand. Now [a program](tools/translate.py) transl
 
 No agent writes the claim, because then it could make its own task easier without anyone noticing. But a program can be wrong too. So Lean runs the translated functions on random inputs, and the results have to match Python's.
 
-**An example:** [may attention leave out weights below 1/4096](tests/questions/tiny_weights.py), if the result may be off by 1%? The search found nothing, in the version of that day and in today's. The agent proved that it's broken: 63 weights of 1/5000 are each too small to count, but together they hold more than 1% of the result. In simulated 16-bit numbers, the example gives 1000 instead of 1012.5.
+**An example:** [may attention leave out weights below 1/4096 of the largest](tests/questions/tiny_weights.py), if the result may be off by 1%? The search found nothing, in the version of that day and in today's. The agent proved that it's broken: 63 weights of 1/5000 are each too small to count, but together they hold more than 1% of the result. In simulated 16-bit numbers, the example gives 1000 instead of 1012.5.
 
 **Whole numbers** are used for places in a table, sizes and loop counters. Nothing is rounded there, so the claim is about the numbers that a chip has: results that get too large wrap around at every step. Some steps have no answer, such as `x // 0`. Whatever calculates or compares with that has no answer either. If the old version has no answer, the new one may give anything. If only the new one has none, the claim is false. A question can also say that getting too large has no answer. That's close to C's rule for numbers with a sign, and compilers count on it: then `x * 2 // 2` is `x`, and with wrapping around it isn't. [Examples](tests/whole)
 
@@ -244,7 +246,7 @@ The script with the simulation is here, but the one that measured the GPU isn't.
 
 ## What the agents' proofs assume
 
-The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Exact numbers follow them, and so do [rounded 32-bit numbers](claims/rounded_numbers/Claim.lean), if `exp` gets a few special values right. That leaves out a multiply and add in one step, and chips that turn tiny numbers into 0. Both are proved. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` has [its own list](Model/OneKernel.lean), which also says that exp(0) is exactly 1.
+The two proofs about skipping hidden keys hold for any numbers that follow a [short list of rules](Model/Masked.lean), rounded or not, with infinity and NaN. For example: 0 times a finite number is a zero, and adding a zero changes nothing. Exact numbers follow them, and so do [rounded 32-bit numbers](claims/rounded_numbers/Claim.lean), if `exp` gets a few special values right. Both of these are proved. They don't cover a multiply and add in one step, or chips that turn tiny numbers into 0. Whether a chip follows them has to be tested on the chip. The proof about `one_kernel` for chips with 0 and -0 has [its own list](Model/SignedKernel.lean), which also says that exp(0) is exactly 1.
 
 For the largest score the order matters. Chips may write it as `(a < b) ? b : a`, and every comparison with NaN is false. With the largest score so far as `a`, a hidden key changes nothing. As `b`, a hidden key can wipe out a NaN that was there before.
 
@@ -258,7 +260,7 @@ Each claim's `claim.toml` in [claims/](claims) lists what it assumes and what it
 - **The passes.** For three passes, what they did is checked against proved rules, see part 5. The others are only tested. A pass also has to recognise the right programs. Where a mask hides its result, `skip_masked` also leaves out the product of query and key itself. No theorem here says that. Our script only checks that the mask is the program's own. The proof about `small_changes` is for one pattern: one fade, one reading and one write for each token. `small_changes` and `even_sizes` also have to handle infinity and NaN, which their proofs here don't cover.
 - **The kernels.** They could contain a bug that the math doesn't have.
 - **All masked.** If a mask hides every key, a chip works out 0 / 0 = NaN. In Lean, 0 / 0 is 0. The padding theorem says the sums themselves are equal, so there both programs meet 0 / 0 together.
-- **That the definitions match the code.** Apart from part 5, they were compared by reading only. A proof about the wrong program is worth nothing, so read them too.
+- **That the definitions match the code.** Part 5 checks it for real passes, and tests compare 32-bit numbers, translated questions and rounding with Python. The other definitions were compared by reading only. A proof about the wrong program is worth nothing, so read them too.
 
 ## What works today
 

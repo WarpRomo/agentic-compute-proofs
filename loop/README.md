@@ -1,6 +1,26 @@
-# Asking a question
+# Finding a speedup, and asking if one is right
 
 For coding agents, the short version is in [AGENTS.md](../AGENTS.md).
+
+## Find a speedup
+
+```
+python loop/find.py start kernels/distances.py --name my-kernel --size n=4096 --size m=4096 --size d=32
+python loop/find.py close my-kernel      # when the agent is done
+python loop/find.py report my-kernel     # after the proof
+```
+
+`start` prints a prompt for one new agent. It gets the kernel, the chip and the sizes, and writes a faster version. Each try goes through three steps:
+
+1. **The search** looks for an input where only the new version is wrong.
+2. **The translation** has to turn both versions into a claim in Lean. What can't be said there can't be proved.
+3. **The chip** runs both versions in turns, each compiled by JAX. So a gain is something that this compiler doesn't do by itself.
+
+`close` measures the fastest idea again in three new processes, and only an idea that is faster each time goes to a proving agent. The agent can't change the
+kernel, what callers promise, or what was measured.
+
+**Is an agent needed?** `python loop/plain.py KERNEL.py --size n=4096` looks for faster versions without one. It puts small expressions together, smallest first, and keeps those
+that equal the kernel. Compare with it before you say that an agent found something.
 
 ## 1. Look for an input that breaks the idea
 
@@ -27,7 +47,8 @@ measure another.
 
 **Whole numbers:** with `bits = "int32"` and so on, results that get too large wrap around, and both versions have to give exactly
 the same. Where the old version has no answer, such as `x // 0`, the new one may give anything. Where only the new one has none, it's broken. `bits = "whole"` is for numbers that
-never get too large, such as places in a table. [Examples](../tests/whole), [all rules](../tools/whole.py)
+never get too large, such as places in a table.
+With `cast(x, "int8")` one question can use several kinds of numbers. [Examples](../tests/whole), [all rules](../tools/whole.py)
 
 **How far off can it be because of rounding?** That's a question of its own, and needs no proving agent:
 
@@ -78,6 +99,10 @@ After it has stopped, `python loop/loop.py close FOLDER --transcript LOG` reads 
 outside its folder. Staying there is a rule in its prompt, not a wall. This only knows Claude Code's logs. For another agent, leave out
 `--transcript` and read the log yourself.
 
+**Facts that carry over.** With `--facts LIBRARY.json`, an agent can use small facts that earlier agents proved, and hand in up to three of its own. `python loop/facts.py add LIBRARY.json FOLDER`
+keeps the ones that Lean accepts and can't prove alone in one step. The facts that a proof uses are pasted in front of it, so each finished proof stands on its own. We haven't measured
+if this makes proofs cheaper.
+
 ## 3. Read the answer
 
 It says what was assumed, what isn't covered and what kind of numbers it is about. Read the claim too: a correct proof of the
@@ -118,6 +143,14 @@ python tests/test_ask.py       # a question becomes a claim, and an easier claim
 python tests/test_search.py    # the search agrees with Lean on four settled claims
 python tests/test_single.py    # the rounded 32-bit numbers in Lean give the same bits as NumPy
 python tests/test_chip.py      # the test programs find the rules of made-up chips, and the tools use them
+python tests/test_attacks.py   # each proved claim has a real input, and is false for a wrong version of the program
+python tests/test_find.py      # which idea wins, what an agent can't do, and two answers that the plain search has to find
+python tests/test_speed.py     # JAX calculates what the questions say. Needs JAX
+python tests/test_ways_around.py # seven reviewers' ways to get "proved" for something false are closed
+python tests/test_steps.py     # every step on the short list means the same in Lean, in our Python and in NumPy
+python tests/test_random.py    # so do random questions made of these steps. --kind int8 for whole numbers, --seed for others
+python tests/test_passes.py AGENTIC_ATTENTION  # planted mistakes in three compiler passes, about half an hour. Needs Linux
+python tests/test_facts.py     # the library keeps what Lean accepts and can't do alone, and a changed fact doesn't get through
 python tests/test_digits.py    # the exact results that the search compares with are exact
 python tests/test_outside.py   # every command of an agent that may look outside its folder is reported
 python tests/test_factors.py   # the check of skip_masked refuses what the proof doesn't allow. Needs tinygrad

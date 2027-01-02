@@ -14,6 +14,8 @@ An AI that suggests, a checker that answers, and "proved, broken or not settled"
 - **Rounding:** [FloVer](https://arxiv.org/abs/1707.02115) (FMCAD 2018) proved a calculation like ours once for all programs without
   loops, and [Herbie](https://fpbench.cs.washington.edu/pldi15-paper.pdf) (PLDI 2015) rewrites formulas to be more accurate.
   [FloatLib](https://arxiv.org/abs/2609.19352) and [TorchLean](https://arxiv.org/abs/2602.22631) (preprints) do much of this in Lean.
+- **Finding and proving together:** [AQUEDUCT](https://arxiv.org/abs/2610.30188) (preprint) has agents write a faster version of a Lean program and prove that it's equal. It's the
+  closest to our loop that we know. It's about ordinary software on a CPU, and ours about tensors, where a speedup can become a pass in an ML compiler.
 - **Preprints:** [Trivet](https://arxiv.org/abs/2609.19583) has an AI prove or refute LLVM rewrites in Lean, and
   [KCert](https://arxiv.org/abs/2612.18795) has agents prove GPU compiler passes.
 
@@ -52,12 +54,13 @@ this, and have no results yet.
 | Work | What it does | Read |
 |---|---|---|
 | [Trivet](https://arxiv.org/abs/2609.19583) (Liao, H. Xu, Zhou, Zhang, Sun) | A model proves or refutes LLVM rewrites in Lean, and 147 of 148 were settled. Code writes the outline of each proof, which cut the average cost by 88% on cases solved both ways. Whole numbers only, no memory or rounding | in full |
+| [AQUEDUCT](https://arxiv.org/abs/2610.30188) (Ye, Ghai, Qin, Song, Kong) | Agents make Lean programs faster and prove them equal: 156 of 189 small programs, and 92 rewrites in 17 applications, with 1.12x on average. Exactly the same results, so no rewrites that change rounding | main text in full, by an agent |
 | [KCert](https://arxiv.org/abs/2612.18795) | Agents write GPU compiler passes and prove each once, in Rocq | in full |
 | [VessaCC](https://arxiv.org/abs/2612.19713) | Agents add optimizations to a proved C compiler, in Lean | in full |
 | [VeriTile](https://arxiv.org/abs/2612.23724) | Triton kernels, written over into Lean ([MIT](https://github.com/VeriInfra-Lab/VeriTile)) | in full |
 | [Revolta](https://arxiv.org/abs/2612.14258) | Compiled NVIDIA, AMD and Trainium kernels against a reference, within a tolerance ([MIT](https://github.com/francois141/revolta)) | in full |
 | [TorchLean](https://arxiv.org/abs/2602.22631) | Networks and a graph format in Lean, with real and 32-bit numbers ([MIT](https://github.com/lean-dojo/TorchLean)) | in full |
-| [TensorLean](https://arxiv.org/abs/2612.05654) | Compiled NVIDIA kernels against a tensor formula ([Apache-2.0](https://github.com/TensorLean/TensorLean)) | in full |
+| [TensorLean](https://arxiv.org/abs/2612.05654) | Compiled NVIDIA kernels against a tensor formula, with a limit on rounding for each: 1,180 of 2,078 production versions proved ([Apache-2.0](https://github.com/TensorLean/TensorLean)) | in full |
 | [LePallas](https://arxiv.org/abs/2612.14168) | TPU kernels at fixed shapes, in exact fractions | in full |
 | [LARK](https://arxiv.org/abs/2611.02028) | GPU kernels against a PyTorch module, fixed shapes | in full |
 | [EasyProver](https://arxiv.org/abs/2610.38174) | Agents prove facts about given programs. "It's false, and here is why" counts as an answer | in full |

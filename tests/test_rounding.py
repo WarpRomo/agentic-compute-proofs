@@ -109,7 +109,7 @@ def test_refusals():
     found = ask(long)  # a false `adds`: the numbers go one after the other here
     assert found["verdict"] == "not settled" and "don't trust" in found["why"] and "adds" in found["not covered"], found
     given = ask(start + "def kernel(x, y): return exp(known(x - 4, -8, 0))\n")
-    assert given["verdict"] == "proved" and len(given["facts"]) == 1
+    assert given["verdict"] == "proved if" and len(given["facts"]) == 1
 
 
 def kernel(draw, deep):
