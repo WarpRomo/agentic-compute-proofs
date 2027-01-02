@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 224" role="img" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Leaving out one weight of 1/5000 moves the answer from 1,000.2 to 1,000, which is fine. Leaving out 63 of them moves it from 1,012.4 to 1,000, which is 1.2% off</title>
+<rect width="600" height="224" fill="#0d1117"/>
+<text x="16.0" y="30.0" font-size="19" fill="#efefef" text-anchor="start" font-weight="600">Each weight is too small to matter. Together they aren&#x27;t</text>
+<text x="16.0" y="66.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="600">One small weight</text>
+<rect x="16.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<text x="16.0" y="146.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="400">Right answer</text>
+<text x="272.0" y="146.0" font-size="16" fill="#efefef" text-anchor="end" font-weight="400">1,000.2</text>
+<text x="16.0" y="173.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="400">Without it</text>
+<text x="272.0" y="173.0" font-size="16" fill="#efefef" text-anchor="end" font-weight="400">1,000</text>
+<text x="16.0" y="206.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="600">0.02% off: fine</text>
+<text x="328.0" y="66.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="600">63 small weights</text>
+<rect x="328.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="340.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="352.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="364.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="376.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="388.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="400.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="412.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="424.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="436.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="448.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="460.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="472.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="484.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="496.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="508.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="520.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="532.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="544.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="556.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="568.0" y="82.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="328.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="340.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="352.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="364.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="376.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="388.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="400.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="412.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="424.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="436.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="448.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="460.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="472.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="484.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="496.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="508.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="520.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="532.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="544.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="556.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="568.0" y="94.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="328.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="340.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="352.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="364.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="376.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="388.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="400.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="412.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="424.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="436.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="448.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="460.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="472.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="484.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="496.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="508.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="520.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="532.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="544.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="556.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<rect x="568.0" y="106.0" width="9.0" height="9.0" rx="2" fill="#338ced"/>
+<text x="328.0" y="146.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="400">Right answer</text>
+<text x="584.0" y="146.0" font-size="16" fill="#efefef" text-anchor="end" font-weight="400">1,012.4</text>
+<text x="328.0" y="173.0" font-size="16" fill="#efefef" text-anchor="start" font-weight="400">Without them</text>
+<text x="584.0" y="173.0" font-size="16" fill="#ff7b72" text-anchor="end" font-weight="600">1,000</text>
+<text x="328.0" y="206.0" font-size="16" fill="#ff7b72" text-anchor="start" font-weight="600">1.2% off: too much</text>
+<line x1="300.0" y1="52.0" x2="300.0" y2="210.0" stroke="#30363d" stroke-width="1"/>
+</svg>

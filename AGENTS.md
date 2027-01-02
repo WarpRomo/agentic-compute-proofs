@@ -1,0 +1,60 @@
+# For coding agents
+
+This repo answers one kind of question: is a faster version of a calculation still right for every input? Any coding agent that can run
+commands can use it. Everything is plain Python and Lean. Claude Code is the agent we tested with, and we haven't tried another.
+
+**If your task names a `prompt.md`,** you are a proving agent. Follow that file and nothing else here.
+
+## Ask if a shortcut is right
+
+1. Write the old and the new version as two small Python functions, `before` and `after`, in a file of their own.
+   [An example](tests/questions/skip_masked_unchecked.py). `tools/search.py` starts with everything a question can say. If your chip was
+   measured, name it: `chip = "intel-npu"`. [The measured chips](chips/)
+2. Look for an input that breaks it. This takes up to a minute and needs only NumPy:
+
+   ```
+   python tools/search.py QUESTION.py
+   ```
+
+3. Act on the answer:
+
+   | Answer | What to do |
+   |---|---|
+   | **Broken** | The idea is wrong for the input it shows. Fix it, or don't use it there. Run that input on the real chip too |
+   | **Wrong before too** | The old version is about as wrong on every input it found. Decide if that's good enough |
+   | **Nothing found** | Not a proof. Ask for one if it matters, and say "nothing found in N inputs", never "safe" |
+   | **Error** | The question doesn't work yet. The answer says why |
+
+4. If rounding is the question, ask for a proved limit. This needs Lean, but no proving agent:
+
+   ```
+   python tools/rounding.py QUESTION.py
+   ```
+
+   [Examples](tests/rounding). The file starts with everything a question can say.
+
+Read "Not covered" in every answer. Write what the program really does: `sum(a * b)` rounds every product, `a @ b` only the finished sum.
+
+## Get a proof
+
+This needs Lean, see [Try it](README.md#try-it).
+
+1. `python loop/loop.py ask QUESTION.py --name NAME` searches first. If that finds nothing, it translates the question into a claim in Lean
+   and prints one line for a new agent. Add `--within` if the two versions may differ by the question's `error`.
+2. Start a new agent with exactly that line, and no other context. Don't tell it what you expect. It has to be able to read and write
+   files and run commands that take up to 10 minutes.
+3. When it has stopped: `python loop/loop.py close FOLDER`, with the folder from that line.
+   - With Claude Code, add `--transcript LOG`. That counts tokens, and lists everything the agent touched outside its folder.
+   - With another agent, read its log yourself. Finished proofs are in `claims/`, and it isn't supposed to look there.
+4. `python loop/loop.py answer NAME` says proved, broken or not settled, and what the answer doesn't cover.
+
+Don't write or change the claim yourself to make it easier to prove. If the translation doesn't know something in your question, `ask`
+says what. Then a person has to write the claim, or read yours before anyone relies on it. [More about asking and answers](loop/)
+
+## Change this repo
+
+- Files in `claims/` are records. Don't edit a `Claim.lean` or `Proof.lean` there.
+- No `sorry`, no new axioms. `python tools/check.py` checks every proof, in about 8 minutes.
+- Run the tests that your change touches. [The list](loop/#tests)
+- Never claim more than was shown: say if it's about the math, a pass or the kernel's code, and what it assumes.
+  [What we claim, and how sure we are](docs/CLAIMS.md)

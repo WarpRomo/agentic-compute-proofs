@@ -15,12 +15,12 @@ How to work:
 3. Look things up while you work: write any Lean into `Look.lean` and run `{command} look {inside}`. It prints Lean's messages and open goals. `sorry`, `#check`, `#print` and `exact?` are fine there. This is free.
 4. When `Proof.lean` is ready, run `{command} try {inside}`. You have {tries} tries. You get Lean's exact errors back.
 5. Lean's library Mathlib is in `{mathlib}`. You may read and search it, for example to find the name of a lemma. This is Lean {lean}.
-6. `look` and `try` may take up to 10 minutes, because they wait if something else on this computer is being timed. Then `look` has 75 seconds, so keep it small. Give them that long (`timeout: 600000`). If they say that the computer is busy, nothing was counted. Run them again.
+6. `look` and `try` may take up to 10 minutes, because they wait if something else on this computer is being timed. Then `look` has 75 seconds, so keep it small. Give them that long (600,000 milliseconds). If they say that the computer is busy, nothing was counted. Run them again.
 
 Rules:
 - `Proof.lean` may import `Claim`, `Model` and parts of Mathlib. `import Model.Tools` brings the usual proof tools.
 - No `sorry`, no new axioms, no `native_decide`, no macros or notation, and nothing that runs code.
-- Stay in your folder, apart from reading Mathlib. Don't read anything else on this computer, don't search the web, and run nothing except the commands above and simple searches in your folder and in Mathlib. Change files with the Edit and Write tools, not with Python or shell scripts: those can hang. Run one command at a time, and never in the background.
+- Stay in your folder, apart from reading Mathlib. Don't read anything else on this computer, don't search the web, and run nothing except the commands above and simple searches in your folder and in Mathlib. Change files with your tools for editing files, not with Python or shell scripts: those can hang. Run one command at a time, and never in the background.
 - Don't weaken anything. If you can't settle the claim, say how far you got. That's a fine answer.
 
 When you're done or out of tries, write `lessons.json`:

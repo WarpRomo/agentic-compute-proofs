@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 332" role="img" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Proved limits on the error in 16-bit numbers, and the worst error found. Attention 1,024 keys: 5.3% proved, 0.11% found; Softmax attention 128 keys: 1.9% proved, 0.11% found; The same, if the chip turns tiny numbers into 0: 3.5% proved, 1.4% found; Size of a row divided by its largest first: 0.26% proved, 0.11% found</title>
+<rect width="600" height="332" fill="#ffffff"/>
+<text x="16.0" y="30.0" font-size="19" fill="#191919" text-anchor="start" font-weight="600">How far off 16-bit numbers can make a kernel</text>
+<rect x="16.0" y="48.0" width="12.0" height="12.0" rx="2" fill="#257de0"/>
+<text x="35.0" y="59.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">Proved: never more than this</text>
+<rect x="250.0" y="48.0" width="12.0" height="12.0" rx="2" fill="#8c8c8c"/>
+<text x="269.0" y="59.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">Worst we found</text>
+<text x="16.0" y="99.0" font-size="16" fill="#191919" text-anchor="start" font-weight="400">Attention</text>
+<text x="16.0" y="118.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">1,024 keys</text>
+<path d="M226.0 84.0 h300.0 q4 0 4 4 v10 q0 4 -4 4 h-300.0 z" fill="#257de0"/>
+<text x="538.0" y="98.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">5.3%</text>
+<path d="M226.0 105.0 h3.2 q3.1547169811320757 0 3.1547169811320757 3.1547169811320757 v11.690566037735849 q0 3.1547169811320757 -3.1547169811320757 3.1547169811320757 h-3.2 z" fill="#8c8c8c"/>
+<text x="240.3" y="119.0" font-size="14" fill="#191919" text-anchor="start" font-weight="400">0.11%</text>
+<text x="16.0" y="161.0" font-size="16" fill="#191919" text-anchor="start" font-weight="400">Softmax attention</text>
+<text x="16.0" y="180.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">128 keys</text>
+<path d="M226.0 146.0 h105.0 q4 0 4 4 v10 q0 4 -4 4 h-105.0 z" fill="#257de0"/>
+<text x="343.0" y="160.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">1.9%</text>
+<path d="M226.0 167.0 h3.2 q3.1547169811320757 0 3.1547169811320757 3.1547169811320757 v11.690566037735849 q0 3.1547169811320757 -3.1547169811320757 3.1547169811320757 h-3.2 z" fill="#8c8c8c"/>
+<text x="240.3" y="181.0" font-size="14" fill="#191919" text-anchor="start" font-weight="400">0.11%</text>
+<text x="16.0" y="223.0" font-size="16" fill="#191919" text-anchor="start" font-weight="400">The same, if the chip</text>
+<text x="16.0" y="242.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">turns tiny numbers into 0</text>
+<path d="M226.0 208.0 h196.8 q4 0 4 4 v10 q0 4 -4 4 h-196.8 z" fill="#257de0"/>
+<text x="434.8" y="222.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">3.5%</text>
+<path d="M226.0 229.0 h76.3 q4 0 4 4 v10 q0 4 -4 4 h-76.3 z" fill="#8c8c8c"/>
+<text x="314.3" y="243.0" font-size="14" fill="#191919" text-anchor="start" font-weight="400">1.4%</text>
+<text x="16.0" y="285.0" font-size="16" fill="#191919" text-anchor="start" font-weight="400">Size of a row</text>
+<text x="16.0" y="304.0" font-size="14" fill="#5c5c5c" text-anchor="start" font-weight="400">divided by its largest first</text>
+<path d="M226.0 270.0 h10.9 q4 0 4 4 v10 q0 4 -4 4 h-10.9 z" fill="#257de0"/>
+<text x="248.9" y="284.0" font-size="14" fill="#191919" text-anchor="start" font-weight="600">0.26%</text>
+<path d="M226.0 291.0 h3.2 q3.1547169811320757 0 3.1547169811320757 3.1547169811320757 v11.690566037735849 q0 3.1547169811320757 -3.1547169811320757 3.1547169811320757 h-3.2 z" fill="#8c8c8c"/>
+<text x="240.3" y="305.0" font-size="14" fill="#191919" text-anchor="start" font-weight="400">0.11%</text>
+</svg>

@@ -301,6 +301,8 @@ def close(args):
         state["tool calls"], state["outside"] = len(used), outside(used, folder)
         for line in state["outside"]:
             print(f"Outside its folder: {line}")
+    else:
+        print("No log was given, so nobody checked what the agent read. Look through its log yourself.")
     write(folder / "state.json", state)
     print(f"{state['verdict']}, {len(state['tries'])} tries, {state['looks']} looks, {state.get('tokens', '')}")
 

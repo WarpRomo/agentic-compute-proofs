@@ -107,7 +107,14 @@ We also tried seven changed versions of the pass, such as wrong splits, wrong sw
 
 **The pass:** with a causal mask, half of all scores are thrown away. A GPU works on blocks of numbers, so the pass works out from the mask's formula if a whole block is hidden, and then skips it. For example, a block of tokens 32 to 47 reading keys 64 to 79 is hidden, because its smallest key, 64, comes after its last token, 47.
 
-**What could go wrong?** The formula could be off by one somewhere. And 0 times infinity is NaN, so a hidden number can still matter. The program therefore looks for infinity and NaN first, and skips nothing if there is any.
+**What could go wrong?** The formula could be off by one somewhere. And 0 times infinity is NaN, so a hidden number can still matter:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/skip-masked-dark.svg">
+  <img alt="Attention adds up weight times value. A hidden value has weight 0. Usually the sum is 5 with or without it. If it is infinite, the full sum is NaN and the short one is 5." src="pictures/skip-masked-light.svg" width="600">
+</picture>
+
+The program therefore looks for infinity and NaN first, and skips nothing if there is any.
 
 **Proved, for every mask made of comparisons, and, or, not and if:**
 - [If the formula says a block is hidden](claims/masked_blocks/Claim.lean), every number in it is.
@@ -162,7 +169,17 @@ It answers that the passes follow the rules, that the proofs don't cover them, o
 
 **[Proved](claims/rounding/Claim.lean), once, for every kernel built from these steps:** plus, minus, times, divide, square, root, exp, largest, absolute value, and sums over loops in any order. So a new kernel needs no new proof. Lean only has to work out its number, and that's what `tools/rounding.py` asks it to do. If a step could overflow or divide by 0, there is no number, and it says which step.
 
-**What it gives:** [the README](README.md#how-far-off-can-it-be) has a table of proved limits next to the worst errors we found. The limits are careful: real errors are usually much smaller. They hold for a chip that rounds as described, so that has to be tested on the chip.
+**What it gives,** for the kernels in [tests/rounding](tests/rounding):
+
+| Kernel, in 16-bit numbers | Proved: never off by more than | Worst we found |
+|---|---|---|
+| Attention with up to 1,024 keys, 64 numbers each, inputs from -1 to 1 | 5.3% | 0.11% |
+| Softmax attention (turns scores into weights) with up to 128 keys, scores from -8 to 8, values from -1 to 1 | 1.9% | 0.11% |
+| The same on a chip that turns numbers below 2^-14 into 0 | 3.5% | 1.4% |
+| The size of a row of 128 numbers, sqrt(mean(x²)), numbers from -1,000 to 1,000 | **Broken:** x² gets too large | infinitely far |
+| The same from -40,000 to 40,000, divided by the largest first | 0.26% | 0.11% |
+
+The limits hold for these inputs, on a chip that rounds as the question says and adds up in 32 bits. Whether a chip does has to be tested on it. Percentages are of the largest possible value, or of the result in the last row. The limits are careful: real errors are usually much smaller.
 
 **What ranges can't show:** softmax is an average, so its answer can't be larger than the largest value. The calculation only looks at ranges, so it can't see that. `tools/rounding.py` recognises averages, also with the weights divided first or the factors swapped, and uses [proved facts](claims/average_facts/Claim.lean) about them. Facts that you add yourself with `known` are only tested. The answer lists them as assumed.
 

@@ -1,5 +1,7 @@
 # Asking a question
 
+For coding agents, the short version is in [AGENTS.md](../AGENTS.md).
+
 ## 1. Look for an input that breaks the idea
 
 Write what is calculated before and after as two small Python functions, like
@@ -56,12 +58,13 @@ python loop/loop.py start any_reference --name my-first-run    # prints a prompt
 python loop/loop.py report my-first-run
 ```
 
-You start the agent yourself, for example as a Claude Code subagent. It gets the claim and the definitions, but no finished
+You start the agent yourself, in any coding agent that can read and write files and run commands. We tested with Claude Code. It gets the claim and the definitions, but no finished
 proofs, and may prove the claim or prove that it's false. It can try things in Lean as often as it likes, and has 10 real
 tries. After each one it gets Lean's errors.
 
 After it has stopped, `python loop/loop.py close FOLDER --transcript LOG` reads its log and lists everything it touched
-outside its folder. Staying there is a rule in its prompt, not a wall.
+outside its folder. Staying there is a rule in its prompt, not a wall. This only knows Claude Code's logs. For another agent, leave out
+`--transcript` and read the log yourself.
 
 ## 3. Read the answer
 
