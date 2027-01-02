@@ -24,7 +24,7 @@ counterexample that Lean checked.
 
 ## Changed on January 2, 2027
 
-The translation and the checks are stricter now. If you have an answer from an older version, ask again in these cases:
+The translation and the checks are stricter now. An older version could say "proved" wrongly in these cases, so ask again if you have such an answer:
 
 - **Claims translated from a question:** always, unless it's one of the claims in this repo. These four come out the same.
 - **Rounding limits:** if the kernel lists its inputs in another order than `inputs`, or if the question uses `known(...)`, which is only assumed.
