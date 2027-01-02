@@ -1,0 +1,51 @@
+# How far off is the softmax pass on an Intel NPU?
+
+**Written on January 1, 2027, before the test and the proof.** Later changes get a date and a reason.
+
+## The question
+
+[softmax_trips](https://github.com/WarpRomo/agentic-attention/blob/844cf1c/passes/softmax_trips.py) of agentic-attention calculates softmax
+attention on an Intel NPU in a roundabout way: the chip's own softmax of half the scores, squared, divided by the sum. We
+[proved](../claims/softmax_of_half_squared/Claim.lean) that this is right as math. Is there also a limit on how far off it is on the NPU?
+
+The chip's own softmax is a closed box. So a proof needs a description of it, and only measuring can say if that fits.
+
+## What we saw first
+
+A few thousand rows of scores, looked at freely. This is where the description comes from, so it doesn't test it.
+
+- A weight became 0 if the exact one was below about 2^-14, and not otherwise.
+- The other weights were up to 0.8% off, but mostly all in the same direction. Apart from a factor that the whole row shares, they were at
+  most 0.46% off.
+- That fits a simple cause: the chip rounds `score - largest score` to 16 bits. Where a weight is near 2^-14, that alone makes up to 0.39%.
+- The whole formula was at most 0.27% of the largest value off.
+
+The shared factor doesn't matter, because the formula divides by the sum of the same weights.
+
+## The description, fixed now
+
+For up to 1,024 keys, for each row:
+1. Where the chip gives 0, the exact weight is at most 1/16000.
+2. Every other weight is the exact one times a factor between 0.95 and 1.05 that the whole row shares, up to 1/128 (0.78%).
+
+## What we expect
+
+- **The proof:** with these two facts and the measured rules for the other steps, the formula is at most **2.5%** of the largest value off, for
+  values from -14 to 14. Worked out on paper, it should be about 2.1%. [The claim](../claims/npu_softmax_limit/Claim.lean)
+- **The test:** no exception to the description, and no error above the limit. The worst one should be around 0.3%.
+
+## The test
+
+[chips/npu_softmax.py](../chips/npu_softmax.py), run once:
+- 8 sizes from 16 to 1,024 keys, 256 rows each, 5 seeds that we haven't used, and once 8,192 rows with 1,024 keys.
+- 9 kinds of scores, such as ordinary ones, a causal mask, very large ones, and scores that put many weights near 2^-14.
+- 4 kinds of values: random, very small, and two that are chosen against each row.
+
+**One exception means that the description is wrong.** Then there is no limit for this chip, and we say so. We don't loosen the numbers and
+call the same test a success.
+
+## What it can't show
+
+- Measuring can show that the description is wrong, but not that it always holds.
+- The test builds the formula by hand in OpenVINO. It doesn't run the pass's own code.
+- It is for one NPU and one version of OpenVINO, and not for values above 14, where the program takes another way.
