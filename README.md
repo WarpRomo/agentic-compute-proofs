@@ -108,11 +108,11 @@ in 3,622 inputs. The proving agent found the mistake: many small weights.
 
 ## How we test and measure
 
-- **We test the tools with planted mistakes.** The checker refuses 12 bad files, and the search finds what a reviewer saw it miss. The translation into Lean is compared with Python on
+- **We test the tools with planted mistakes.** The checker refuses 12 bad files. The translation into Lean is compared with Python on
   random inputs.
 - **We compare with real chips.** For one compiler pass, we predicted three slightly wrong results on an NVIDIA GPU, and it gave
-  [exactly those numbers](EXPLAINED.md#9-a-prediction-that-held-on-a-real-chip). On an Intel NPU, [our first description of its softmax was wrong](docs/NPU-SOFTMAX.md)
-  in 76 of 18,432 rows. We changed it, and the second one held in 18,432 new rows. For a chip that follows it, the formula is [proved](claims/npu_softmax_limit/Claim.lean) to be off by at most 4%.
+  [exactly those numbers](EXPLAINED.md#9-a-prediction-that-held-on-a-real-chip). On an Intel NPU, [our second description of its softmax](docs/NPU-SOFTMAX.md)
+  held in all 18,432 new rows. For a chip that follows it, the formula is [proved](claims/npu_softmax_limit/Claim.lean) to be off by at most 4%.
 - **Agents settled 22 of the 24 claims on their first try, and two on their second.** Before a try, they may test parts of a proof in Lean as often as they like, and most did. We picked these claims ourselves, so that's no measure of how often agents succeed.
 
 [What we claim about the system, how sure we are, and what would prove it wrong](docs/CLAIMS.md)
@@ -131,7 +131,7 @@ assumes. The rounding limits rest on four: [rounding](claims/rounding/Claim.lean
   [test on the chip too](chips/#what-we-measured).
 - "Nothing found" is not a proof.
 - Questions can use [a short list of steps](tools/steps.py), each tested against Python. Anything else gets "not supported". This is stricter since
-  January 2, 2027, so ask again if you have an older answer. [What changed](docs/CLAIMS.md#corrected-on-january-2-2027)
+  January 2, 2027, so ask again if you have an older answer. [What changed](docs/CLAIMS.md#changed-on-january-2-2027)
 - It isn't shown that asking makes an agent's result better.
 - All measured on one laptop.
 

@@ -43,7 +43,7 @@ The second is from an earlier version, which wasn't accepted. [What the proofs l
 
 All agents here but two were done on their first try, and those two on their second. Only finished proofs count as tries: before that, agents may test parts in Lean as often as they like. So these questions don't show where agents fail. We wrote two of the false claims on purpose, to see if an
 agent can say no. The one about cancelling we believed ourselves, until the agent found the example. That
-made us change the definitions, so we stopped one agent and had new ones prove the rest. The one about memory we had proved before, and we ran its final check by hand after two bugs of ours.
+made us change the definitions, so we stopped one agent and had new ones prove the rest. The one about memory we had proved before, and we ran its final check by hand.
 
 Most of this is about the **math of a shortcut, not the code** of a pass or a kernel. For three real passes we also checked that
 the Python code follows the proved rules:

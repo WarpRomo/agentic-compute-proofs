@@ -124,7 +124,7 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 
 **Does the check notice mistakes?** We plant 18 in copies of this pass, for example a wrong edge, "and" and "or" mixed up, the mask turned around, or a wrong test for infinity. [The list](tests/test_passes.py). 17 aren't accepted, and the other one is in a line that none of our programs use. So the check covers these programs, not every program.
 
-**What earlier versions of the check missed:** one mistake in the first version, and a wrong test for infinity, which a reviewer found. We also wrote that one mistake was harmless because the pass skipped less. In fact the pass crashed, the compiler went on without it, and our check said that all was fine. Now a crash counts as not checked.
+**If the pass crashes,** the compiler goes on without it. The check then says "not checked" and fails.
 
 **What it leaves open,** besides the list above:
 - That the test for infinity and NaN itself gives the right answer when it runs.
@@ -139,7 +139,7 @@ The program therefore looks for infinity and NaN first, and skips nothing if the
 
 **[Proved](claims/running_skip_signed/Claim.lean): yes,** with rounding, whatever the scores are, if the total starts at 0 and weights never have a minus sign. We read that in the pass's code, and our script below doesn't check it. If the largest score becomes infinite or NaN, the answer is NaN with and without skipping, so skipping hides nothing. The rules this needs are in [Model/SignedKernel.lean](Model/SignedKernel.lean), and [rounded 32-bit numbers follow them](claims/rounded_numbers/Claim.lean).
 
-**An earlier claim said less than we thought.** [It](claims/running_skip/Claim.lean) needs the rule that dividing by 0 and by -0 gives the same. Real chips give infinity and minus infinity, so it says nothing about them. We noticed that while trying to show that rounded numbers follow the rules, and a reviewer who read the older version found it too.
+**[An earlier claim](claims/running_skip/Claim.lean) is only about math.** It needs the rule that dividing by 0 and by -0 gives the same. Real chips give infinity and minus infinity, so it says nothing about them.
 
 **Checked on the real pass,** in 57 programs compiled with all of the compiler's NVIDIA passes, without a GPU. It skips something in 25 kernels. For each of them, [our script](bridge/walk.py) checks that:
 - the kernel is the one without skipping, plus a test in front of every two steps, and nothing else

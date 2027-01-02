@@ -2,7 +2,8 @@
 
 **Written on January 1, 2027, before the test and the proof.** Later changes get a date and a reason.
 
-**The first test failed,** so nothing below is a limit for this chip yet. [What happened](#the-first-test-failed)
+**Result:** our second description of the chip's softmax held in all 18,432 new rows, and for a chip that follows it, a limit of 4% is [proved](../claims/npu_softmax_limit/Proof.lean).
+The plan comes first, then [the first test, which failed](#the-first-test-failed), and [the second](#the-second-test-passed).
 
 ## The question
 
